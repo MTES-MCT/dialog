@@ -8,6 +8,7 @@ use App\Application\Exception\GeocodingAddressNotFoundException;
 use App\Application\Exception\GeocodingFailureException;
 use App\Application\Exception\GeocodingUnavailableException;
 use App\Infrastructure\Adapter\APIAdresseGeocoder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -37,7 +38,7 @@ final class APIAdresseGeocoderTest extends TestCase
         );
     }
 
-    private function provideStatusErrorData(): array
+    public static function provideStatusErrorData(): array
     {
         return [
             [503, '/requesting https:\/\/.*: server error: HTTP 503$/', GeocodingUnavailableException::class],
@@ -53,9 +54,7 @@ final class APIAdresseGeocoderTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider provideStatusErrorData
-     */
+    #[DataProvider('provideStatusErrorData')]
     public function testComputeCoordinatesStatusError(int $statusCode, string $pattern, string $exception): void
     {
         $response = new MockResponse('...', ['http_code' => $statusCode]);
@@ -84,7 +83,7 @@ final class APIAdresseGeocoderTest extends TestCase
         $geocoder->computeCoordinates($this->address, $this->cityCode);
     }
 
-    private function provideDecodeErrorData(): array
+    public static function provideDecodeErrorData(): array
     {
         return [
             ['{"features": }', '/^requesting https:\/\/.*: invalid json: .*$/', GeocodingUnavailableException::class],
@@ -96,9 +95,7 @@ final class APIAdresseGeocoderTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider provideDecodeErrorData
-     */
+    #[DataProvider('provideDecodeErrorData')]
     public function testComputeCoordinatesDecodeError(string $body, string $pattern, string $exception): void
     {
         $this->expectException($exception);

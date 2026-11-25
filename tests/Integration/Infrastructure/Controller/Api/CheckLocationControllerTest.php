@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Infrastructure\Controller\Api;
 
 use App\Infrastructure\Persistence\Doctrine\Fixtures\OrganizationFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CheckLocationControllerTest extends AbstractWebTestCase
 {
@@ -144,7 +145,7 @@ final class CheckLocationControllerTest extends AbstractWebTestCase
         $this->assertSame('abscissa_out_of_range', $data['reason']);
     }
 
-    private function provideIncompleteLocations(): array
+    public static function provideIncompleteLocations(): array
     {
         $numberedRoad = [
             'administrator' => 'Ardèche',
@@ -185,9 +186,7 @@ final class CheckLocationControllerTest extends AbstractWebTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideIncompleteLocations
-     */
+    #[DataProvider('provideIncompleteLocations')]
     public function testIncompleteLocation(array $payload, array $propertyPaths): void
     {
         $data = $this->check($payload);
