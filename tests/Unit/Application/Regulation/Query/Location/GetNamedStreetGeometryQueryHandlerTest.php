@@ -385,9 +385,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler(new GetNamedStreetGeometryQuery($command));
     }
 
-    /**
-     * @dataProvider roadBanIdDataProvider
-     */
+    #[DataProvider('roadBanIdDataProvider')]
     public function testRoadBanIsFilled(
         ?string $roadBanId,
         ?string $fromRoadName,
