@@ -27,8 +27,10 @@ use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Enregistre les mesures d'un arrêté reçu via l'API d'écriture en acceptant partiellement ses localisations
- * (emprises) : une localisation invalide (valeur manquante, géocodage en échec, hors compétence...) est rejetée
+ * Enregistre les mesures d'un arrêté reçu via l'API d'écriture.
+ *
+ * Par défaut, toute erreur (validation, géocodage, compétence...) fait échouer l'enregistrement.
+ * Avec $acceptWithErrors, les localisations (emprises) sont acceptées partiellement : une localisation invalide (valeur manquante, géocodage en échec, hors compétence...) est rejetée
  * sans empêcher l'intégration des autres. Une erreur portant sur la mesure elle-même (type, périodes,
  * véhicules...) rejette toutes ses localisations. Les localisations rejetées sont stockées.
  */
@@ -56,7 +58,14 @@ final class ApiMeasuresSaver
         Organization $organization,
         array $measureDtos,
         array $rawMeasures,
+        bool $acceptWithErrors = false,
     ): void {
+        if (!$acceptWithErrors) {
+            $this->saveAllOrFail($regulationOrderRecord, $organization, $measureDtos);
+
+            return;
+        }
+
         $regulationOrder = $regulationOrderRecord->getRegulationOrder();
         /** @var RejectedLocationView[] $rejectedLocations */
         $rejectedLocations = [];
@@ -191,6 +200,26 @@ final class ApiMeasuresSaver
                 ),
             );
         }
+    }
+
+    private function saveAllOrFail(RegulationOrderRecord $regulationOrderRecord, Organization $organization, array $measureDtos): void
+    {
+        $regulationOrder = $regulationOrderRecord->getRegulationOrder();
+
+        foreach ($measureDtos as $measureDto) {
+            $measureCommand = SaveMeasureCommand::create($regulationOrder);
+            $this->objectMapper->map($measureDto, $measureCommand);
+
+            foreach ($measureCommand->locations as $locationCommand) {
+                $locationCommand->organization = $organization;
+            }
+
+            $measure = $this->commandBus->handle($measureCommand);
+            $regulationOrder->addMeasure($measure);
+        }
+
+        // Toutes les localisations ont été intégrées : les rejets d'un envoi précédent sont obsolètes.
+        $this->rejectedLocationRepository->deleteByRegulationOrderRecordUuid($regulationOrderRecord->getUuid());
     }
 
     private function error(string $propertyPath, string $title): array

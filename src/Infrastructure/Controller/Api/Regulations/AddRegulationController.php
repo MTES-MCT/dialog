@@ -17,10 +17,10 @@ use App\Infrastructure\DTO\Event\RegulationGeneralInfoDTO;
 use App\Infrastructure\Security\User\OrganizationAwareUserInterface;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\HttpFoundation\Exception\JsonException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -45,12 +45,20 @@ final class AddRegulationController
         summary: 'Créer un arrêté de circulation',
         description: <<<'DESCRIPTION'
             ### Localisations rejetées
-            Une localisation invalide (valeur manquante, géocodage en échec, hors compétence...) est
-            rejetée sans empêcher l'intégration des autres ; une erreur portant sur une mesure (type,
-            périodes, véhicules...) rejette toutes ses localisations. Les rejets sont listés dans
-            `rejectedLocations` et consultables via `GET /api/regulations/{identifier}/rejected-locations`.
+            Par défaut, toute erreur (validation `422`, géocodage ou compétence `400`) fait échouer la création.
+            Avec `?acceptWithErrors=true`, une localisation invalide (valeur manquante, géocodage en échec,
+            hors compétence...) est rejetée sans empêcher l'intégration des autres ; une erreur portant sur
+            une mesure (type, périodes, véhicules...) rejette toutes ses localisations. Les rejets sont listés
+            dans `rejectedLocations` et consultables via `GET /api/regulations/{identifier}/rejected-locations`.
             Si aucune localisation ne peut être intégrée, l'arrêté n'est pas enregistré (erreur `422`).
             DESCRIPTION,
+    )]
+    #[OA\Parameter(
+        name: 'acceptWithErrors',
+        in: 'query',
+        required: false,
+        description: 'Si `true`, une localisation rejetée n\'empêche pas l\'intégration des autres (voir « Localisations rejetées »). Par défaut, toute erreur fait échouer la requête.',
+        schema: new OA\Schema(type: 'boolean', default: false),
     )]
     #[OA\RequestBody(
         required: true,
@@ -245,7 +253,7 @@ final class AddRegulationController
             type: 'object',
             properties: [
                 new OA\Property(property: 'uuid', type: 'string', example: '123e4567-e89b-12d3-a456-426614174000'),
-                new OA\Property(property: 'rejectedLocations', type: 'array', description: 'Localisations rejetées (les autres ont été intégrées). Également consultables via `GET /api/regulations/{identifier}/rejected-locations`.', items: new OA\Items(ref: '#/components/schemas/RejectedLocation')),
+                new OA\Property(property: 'rejectedLocations', type: 'array', description: 'Uniquement avec `acceptWithErrors=true` : localisations rejetées (les autres ont été intégrées). Également consultables via `GET /api/regulations/{identifier}/rejected-locations`.', items: new OA\Items(ref: '#/components/schemas/RejectedLocation')),
             ],
         ),
     )]
@@ -260,8 +268,19 @@ final class AddRegulationController
         ),
     )]
     #[OA\Response(
+        response: 400,
+        description: 'Erreur métier (géocodage / périmètre géographique), sans `acceptWithErrors`',
+        content: new OA\JsonContent(
+            type: 'object',
+            properties: [
+                new OA\Property(property: 'status', type: 'integer', example: 400),
+                new OA\Property(property: 'detail', type: 'string', example: 'Le géocodage de la voie a échoué.'),
+            ],
+        ),
+    )]
+    #[OA\Response(
         response: 422,
-        description: 'Erreur de validation, ou aucune localisation n\'a pu être intégrée (`rejectedLocations` détaille alors chaque rejet et rien n\'est enregistré)',
+        description: 'Erreur de validation, ou, avec `acceptWithErrors=true`, aucune localisation n\'a pu être intégrée (`rejectedLocations` détaille alors chaque rejet et rien n\'est enregistré)',
         content: new OA\JsonContent(
             type: 'object',
             properties: [
@@ -286,6 +305,7 @@ final class AddRegulationController
     public function __invoke(
         Request $request,
         #[MapRequestPayload] RegulationGeneralInfoDTO $dto,
+        #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] bool $acceptWithErrors = false,
     ): JsonResponse {
         /** @var OrganizationAwareUserInterface $user */
         $user = $this->security->getUser();
@@ -298,7 +318,7 @@ final class AddRegulationController
 
         try {
             $regulationOrderRecord = $this->commandBus->handle(
-                new SaveRegulationWithMeasureCommand($generalInfo, $dto->status, $dto->measures, self::getRawMeasures($request)),
+                new SaveRegulationWithMeasureCommand($generalInfo, $dto->status, $dto->measures, self::getRawMeasures($request), $acceptWithErrors),
             );
         } catch (AllLocationsRejectedException $e) {
             return new JsonResponse([
@@ -310,26 +330,22 @@ final class AddRegulationController
 
         $this->commandBus->handle(new UpdateApiClientLastUsedAtCommand($user->getUserIdentifier()));
 
-        $rejectedLocations = $this->queryBus->handle(
-            new GetRejectedLocationsQuery($organization->getUuid(), $regulationOrderRecord->getUuid()),
-        );
+        $data = ['uuid' => $regulationOrderRecord->getUuid()];
 
-        return new JsonResponse(
-            [
-                'uuid' => $regulationOrderRecord->getUuid(),
-                'rejectedLocations' => array_map(static fn (RejectedLocationView $view) => $view->toArray(), $rejectedLocations),
-            ],
-            Response::HTTP_CREATED,
-        );
+        if ($acceptWithErrors) {
+            $rejectedLocations = $this->queryBus->handle(
+                new GetRejectedLocationsQuery($organization->getUuid(), $regulationOrderRecord->getUuid()),
+            );
+            $data['rejectedLocations'] = array_map(static fn (RejectedLocationView $view) => $view->toArray(), $rejectedLocations);
+        }
+
+        return new JsonResponse($data, Response::HTTP_CREATED);
     }
 
     public static function getRawMeasures(Request $request): array
     {
-        try {
-            $measures = $request->toArray()['measures'] ?? [];
-        } catch (JsonException) {
-            return [];
-        }
+        // Le corps a déjà été validé par #[MapRequestPayload].
+        $measures = json_decode($request->getContent(), true)['measures'] ?? [];
 
         return \is_array($measures) ? array_values($measures) : [];
     }

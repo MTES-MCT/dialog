@@ -101,7 +101,7 @@ final class UpdateRegulationControllerTest extends AbstractWebTestCase
         $payload = $this->getPayload();
         $payload['measures'][0]['locations'][] = ['roadType' => 'lane'];
 
-        $client->request('PUT', '/api/regulations', [], [], $headers, json_encode($payload));
+        $client->request('PUT', '/api/regulations?acceptWithErrors=true', [], [], $headers, json_encode($payload));
 
         $this->assertResponseStatusCodeSame(200);
         $data = json_decode($client->getResponse()->getContent(), true);
@@ -111,11 +111,11 @@ final class UpdateRegulationControllerTest extends AbstractWebTestCase
         $client->request('GET', '/api/regulations/FO1/2023/rejected-locations', [], [], $headers);
         $this->assertCount(1, json_decode($client->getResponse()->getContent(), true)['rejectedLocations']);
 
-        // Un nouvel envoi sans erreur efface les rejets précédents
+        // Un nouvel envoi sans erreur (ici sans acceptWithErrors) efface les rejets précédents
         $client->request('PUT', '/api/regulations', [], [], $headers, json_encode($this->getPayload()));
 
         $this->assertResponseStatusCodeSame(200);
-        $this->assertSame([], json_decode($client->getResponse()->getContent(), true)['rejectedLocations']);
+        $this->assertArrayNotHasKey('rejectedLocations', json_decode($client->getResponse()->getContent(), true));
 
         $client->request('GET', '/api/regulations/FO1/2023/rejected-locations', [], [], $headers);
         $this->assertSame([], json_decode($client->getResponse()->getContent(), true)['rejectedLocations']);
@@ -136,7 +136,7 @@ final class UpdateRegulationControllerTest extends AbstractWebTestCase
         $payload = $this->getPayload();
         $payload['measures'][0]['locations'] = [['roadType' => 'lane']];
 
-        $client->request('PUT', '/api/regulations', [], [], $headers, json_encode($payload));
+        $client->request('PUT', '/api/regulations?acceptWithErrors=true', [], [], $headers, json_encode($payload));
 
         $this->assertResponseStatusCodeSame(422);
         $data = json_decode($client->getResponse()->getContent(), true);
@@ -146,6 +146,26 @@ final class UpdateRegulationControllerTest extends AbstractWebTestCase
         $after = json_decode($client->getResponse()->getContent(), true);
         $this->assertSame($before['title'], $after['title']);
         $this->assertSame(\count($before['measures']), \count($after['measures']));
+    }
+
+    public function testUpdateRegulationWithoutAcceptWithErrorsFailsOnInvalidLocation(): void
+    {
+        $client = static::createClient();
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_CLIENT_ID' => 'clientId',
+            'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+        ];
+
+        $payload = $this->getPayload();
+        $payload['measures'][0]['locations'][] = ['roadType' => 'lane'];
+
+        $client->request('PUT', '/api/regulations', [], [], $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(422);
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertArrayHasKey('violations', $data);
+        $this->assertArrayNotHasKey('rejectedLocations', $data);
     }
 
     public function testUpdateRegulationAndPublish(): void
