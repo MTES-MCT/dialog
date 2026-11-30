@@ -31,7 +31,7 @@ final class UpdateRegulationWithMeasureCommandHandler
             $this->measureRepository->delete($measure);
         }
 
-        $this->apiMeasuresSaver->save($regulationOrderRecord, $organization, $command->measureDtos ?? [], $command->rawMeasures);
+        $this->apiMeasuresSaver->save($regulationOrderRecord, $organization, $command->measureDtos ?? [], $command->rawMeasures, $command->acceptWithErrors);
 
         if ($command->status === RegulationOrderRecordStatusEnum::PUBLISHED && $regulationOrderRecord->isDraft()) {
             $this->commandBus->handle(new PublishRegulationCommand($regulationOrderRecord));

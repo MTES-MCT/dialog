@@ -87,7 +87,7 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $data = json_decode($response->getContent(), true);
         $this->assertIsArray($data);
         $this->assertArrayHasKey('uuid', $data);
-        $this->assertSame([], $data['rejectedLocations']);
+        $this->assertArrayNotHasKey('rejectedLocations', $data);
     }
 
     public function testAddRegulationWithPartiallyRejectedLocations(): void
@@ -145,7 +145,7 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
             ],
         ];
 
-        $client->request('POST', '/api/regulations', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
 
         $this->assertResponseStatusCodeSame(201);
         $data = json_decode($client->getResponse()->getContent(), true);
@@ -465,6 +465,55 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
             json_encode($payload),
         );
 
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertResponseHeaderSame('content-type', 'application/json');
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertIsArray($data);
+        $this->assertSame(400, $data['status']);
+        $this->assertSame('Aucune rue n\'a été trouvée à l\'intérieur de la zone dessinée. Modifiez le tracé pour qu\'il contienne au moins une rue.', $data['detail']);
+    }
+
+    public function testAddRegulationZoneWithoutStreetsWithAcceptWithErrors(): void
+    {
+        $client = static::createClient();
+
+        $payload = [
+            'identifier' => 'F2025/zone-sans-rue',
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Zone sans rue',
+            'measures' => [[
+                'type' => 'noEntry',
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                    'isPermanent' => true,
+                ]],
+                'locations' => [[
+                    'roadType' => 'zone',
+                    'zone' => [
+                        'label' => 'Zone sans rue',
+                        'geometry' => '{"type":"Polygon","coordinates":[[[2.4013,48.943],[2.4027,48.943],[2.4027,48.944],[2.4013,48.944],[2.4013,48.943]]]}',
+                    ],
+                ]],
+            ]],
+        ];
+
+        $client->request(
+            'POST',
+            '/api/regulations?acceptWithErrors=true',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_CLIENT_ID' => 'clientId',
+                'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+            ],
+            json_encode($payload),
+        );
+
         // Seule localisation rejetée : l'arrêté n'est pas enregistré
         $this->assertResponseStatusCodeSame(422);
         $this->assertResponseHeaderSame('content-type', 'application/json');
@@ -601,15 +650,13 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
             $payload,
         );
 
-        $this->assertResponseStatusCodeSame(422);
+        $this->assertResponseStatusCodeSame(400);
         $this->assertResponseHeaderSame('content-type', 'application/json');
 
         $data = json_decode($client->getResponse()->getContent(), true);
         $this->assertIsArray($data);
-        $this->assertSame(422, $data['status']);
-        $this->assertCount(1, $data['rejectedLocations']);
-        $this->assertSame('measures[0].locations[0]', $data['rejectedLocations'][0]['errors'][0]['propertyPath']);
-        $this->assertStringStartsWith('Cette adresse n’est pas reconnue.', $data['rejectedLocations'][0]['errors'][0]['title']);
+        $this->assertSame(400, $data['status']);
+        $this->assertStringStartsWith('Cette adresse n’est pas reconnue.', (string) $data['detail']);
     }
 
     public function testAddRegulationLaneOrganizationOutOfPerimeter(): void
@@ -658,13 +705,13 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
             $payload,
         );
 
-        $this->assertResponseStatusCodeSame(422);
+        $this->assertResponseStatusCodeSame(400);
         $this->assertResponseHeaderSame('content-type', 'application/json');
 
         $data = json_decode($client->getResponse()->getContent(), true);
         $this->assertIsArray($data);
-        $this->assertSame(422, $data['status']);
-        $this->assertStringStartsWith('L\'organisation "Département de Seine-Saint-Denis" ne semble pas avoir les compétences pour intervenir sur ce linéaire de route.', $data['rejectedLocations'][0]['errors'][0]['title']);
+        $this->assertSame(400, $data['status']);
+        $this->assertStringStartsWith('L\'organisation "" ne semble pas avoir les compétences pour intervenir sur ce linéaire de route. S\'il s\'agit d\'une erreur, vous pouvez contacter le support DiaLog', (string) $data['detail']);
     }
 
     public function testNoLocationWithMultipleViolations(): void
@@ -706,15 +753,10 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
 
         $this->assertIsArray($data);
         $this->assertSame(422, $data['status']);
-        $this->assertCount(1, $data['rejectedLocations']);
-        $errors = $data['rejectedLocations'][0]['errors'];
-        // Les erreurs de la mesure (période incomplète) précèdent celles de la localisation
-        $this->assertSame([
-            ['propertyPath' => 'measures[0].periods[0].startDate', 'title' => 'Cette valeur ne doit pas être vide.'],
-            ['propertyPath' => 'measures[0].periods[0].recurrenceType', 'title' => 'Cette valeur ne doit pas être vide.'],
-            ['propertyPath' => 'measures[0].locations[0]', 'title' => 'Un seul type de localisation doit être renseigné (voie nommée, route départementale, route nationale, GeoJSON brut, ville entière ou tracé de zone).'],
-            ['propertyPath' => 'measures[0].locations[0].roadType', 'title' => 'La section de localisation doit correspondre à la valeur de type de voie (roadType).'],
-        ], $errors);
+        $this->assertSame('Cette valeur ne doit pas être vide.', $data['violations'][0]['title']);
+        $this->assertSame('Cette valeur ne doit pas être vide.', $data['violations'][1]['title']);
+        $this->assertSame('Un seul type de localisation doit être renseigné (voie nommée, route départementale, route nationale, GeoJSON brut, ville entière ou tracé de zone).', $data['violations'][2]['title']);
+        $this->assertSame('La section de localisation doit correspondre à la valeur de type de voie (roadType).', $data['violations'][3]['title']);
     }
 
     public function testAddRegulationWithoutPeriods(): void
@@ -761,9 +803,8 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
 
         $this->assertIsArray($data);
         $this->assertSame(422, $data['status']);
-        // Erreur portant sur la mesure : toutes ses localisations sont rejetées
-        $paths = array_map(static fn (array $v) => $v['propertyPath'], $data['rejectedLocations'][0]['errors']);
-        $this->assertContains('measures[0].periods', $paths);
+        $paths = array_map(static fn (array $v) => $v['propertyPath'], $data['violations']);
+        $this->assertContains('periods', $paths);
     }
 
     public function testAddRegulationWithWholeCityAndExceptions(): void
