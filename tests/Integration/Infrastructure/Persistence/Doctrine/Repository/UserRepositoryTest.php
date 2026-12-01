@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Persistence\Doctrine\Repository;
 
+use App\Domain\User\Enum\UserRolesEnum;
 use App\Domain\User\Organization;
 use App\Domain\User\OrganizationUser;
 use App\Domain\User\Repository\UserRepositoryInterface;
@@ -35,6 +36,19 @@ final class UserRepositoryTest extends AbstractWebTestCase
         $emails = array_map(fn (UserExportView $view) => $view->email, $result);
         $this->assertContains(UserFixture::DEPARTMENT_93_ADMIN_EMAIL, $emails);
         $this->assertContains(UserFixture::DEPARTMENT_93_USER_EMAIL, $emails);
+    }
+
+    public function testFindAllByRole(): void
+    {
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+
+        $emails = array_map(
+            fn (User $user) => $user->getEmail(),
+            $userRepository->findAllByRole(UserRolesEnum::ROLE_SUPER_ADMIN->value),
+        );
+
+        $this->assertContains(UserFixture::DEPARTMENT_93_ADMIN_EMAIL, $emails);
+        $this->assertNotContains(UserFixture::DEPARTMENT_93_USER_EMAIL, $emails);
     }
 
     public function testFindAllForExportReturnsValidEmailFormat(): void
