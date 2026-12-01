@@ -1,0 +1,14 @@
+<turbo-stream action="replace" target="block_website_url">
+    <template>
+        {% include 'regulation/fragments/_website_url.html.twig' with { uuid, isZfe: true, websiteUrl, canEdit: true } only %}
+    </template>
+</turbo-stream>
+
+{# Arrêté déjà publié : la modification reste à publier. Le bouton d'un brouillon ne change pas. #}
+{% if not regulationOrderRecord.isDraft %}
+    <turbo-stream action="update" target="block_publication">
+        <template>
+            {% include 'regulation/fragments/_publication_button.html.twig' with { canPublish: true, uuid, regulationOrderRecord, publishLabel: 'regulation.publish_changes'|trans } only %}
+        </template>
+    </turbo-stream>
+{% endif %}

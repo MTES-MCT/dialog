@@ -31,6 +31,7 @@ final readonly class RegulationOrderForApiView
         public ?string $organizationUuid,
         public string $organizationName,
         public array $measures,
+        public ?string $websiteUrl = null,
     ) {
     }
 }

@@ -8,12 +8,121 @@
     other: 'restricted-details-other-' ~ idPrefix,
 } %}
 {% set exemptedDetailsOtherClass = 'exempted-details-other-' ~ idPrefix %}
-{# Arrêté ZFE : la restriction vise toujours certains véhicules, le choix « tous / certains » disparaît #}
+{# Arrêté ZFE : la restriction vise toujours des catégories Crit'Air et des catégories de véhicules,
+   le choix « tous / certains véhicules » disparaît #}
 {% set isZfe = isZfe|default(false) %}
 
+{% if isZfe %}
+    <fieldset
+        class="fr-fieldset {% if form.allVehicles.vars.errors|length > 0 %}fr-fieldset--error{% endif %}"
+        aria-labelledby="{{ idPrefix }}-allVehicles-legend {% if form.allVehicles.vars.errors|length > 0 %}{{ form.allVehicles.vars.id }}_error{% endif %}"
+    >
+        {{ form_label(form.allVehicles, null, {
+            element: 'legend',
+            help: false,
+            label_attr: { 'id': idPrefix ~ '-allVehicles-legend', 'class': 'fr-fieldset__legend' }
+        }) }}
+
+        <input type="hidden" name="{{ form.allVehicles.vars.full_name }}" value="no">
+        {% do form.allVehicles.setRendered %}
+
+        <div class="fr-fieldset__element">
+            <fieldset
+                class="fr-fieldset"
+                id="{{ idPrefix }}-critairTypes-fieldset"
+                aria-labelledby="{{ idPrefix }}-critairTypes-legend"
+            >
+                {{ form_label(form.critairTypes, null, {
+                    element: 'legend',
+                    label_attr: { id: idPrefix ~ '-critairTypes-legend', class: 'fr-fieldset__legend fr-fieldset__legend--regular' },
+                }) }}
+                {{ form_widget(form.critairTypes) }}
+                {{ form_errors(form.critairTypes) }}
+            </fieldset>
+
+            <fieldset class="fr-fieldset" aria-labelledby="{{ idPrefix }}-restrictedTypes-legend">
+                {{ form_label(form.restrictedTypes, null, {
+                    element: 'legend',
+                    label_attr: { id: idPrefix ~ '-restrictedTypes-legend', class: 'fr-fieldset__legend fr-fieldset__legend--regular' },
+                }) }}
+
+                {# Les catégories Crit'Air sont toujours demandées en ZFE : le type « critair » est implicite #}
+                <input type="hidden" name="{{ form.restrictedTypes.vars.full_name }}[]" value="critair">
+
+                <ul class="fr-fieldset__item fr-tags-group">
+                    {% for vehicleType in form.restrictedTypes %}
+                        {% if vehicleType.vars.value == 'critair' %}
+                            {% do vehicleType.setRendered %}
+                        {% else %}
+                            <li>
+                                {% set btnId = vehicleType.vars.id ~ '-btn' %}
+                                {% set iconName = app_vehicle_type_icon_name(vehicleType.vars.value) %}
+                                {% set isChecked = vehicleType.vars.value in form.restrictedTypes.vars.value ? "true" : "false" %}
+
+                                <label for="{{ btnId }}" data-controller="chip-button">
+                                    <button
+                                        id="{{ btnId }}"
+                                        type="button"
+                                        class="fr-tag {% if iconName %}fr-tag--icon-left fr-icon-x-{{ iconName }}{% endif %}"
+                                        aria-pressed="{{ isChecked }}"
+                                        data-chip-button-target="button"
+                                    >
+                                        {{ vehicleType.vars.label|trans }}
+                                    </button>
+
+                                    {% set widget_attr = {
+                                        hidden: true,
+                                        'data-chip-button-target': 'checkbox',
+                                        'data-condition-target': 'checkbox',
+                                    } %}
+
+                                    {% if vehicleType.vars.value == 'other' %}
+                                        {% set widget_attr = widget_attr|merge({
+                                            'data-controller': 'condition form-reveal',
+                                            'data-form-reveal-section-outlet': '.' ~ restrictedDetailsClass['other'] ~ '[data-controller~=section]',
+                                            'data-form-reveal-form-control-outlet': '.' ~ restrictedDetailsClass['other'] ~ '[data-controller~=form-control]',
+                                            'data-action': 'change->condition#dispatchFromCheckboxChange condition:yes->form-reveal#open condition:no->form-reveal#close',
+                                        }) %}
+                                    {% endif %}
+
+                                    {{ form_widget(vehicleType, { attr: widget_attr }) }}
+                                </label>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
+            </fieldset>
+
+            {{ form_row(form.otherRestrictedTypeText, {
+                row_attr: {
+                    'data-controller': 'section',
+                    'class': restrictedDetailsClass['other'],
+                    hidden: 'other' not in form.restrictedTypes.vars.value,
+                },
+                attr: {
+                    'data-controller': 'form-control',
+                    'class': restrictedDetailsClass['other'],
+                    disabled: 'other' not in form.restrictedTypes.vars.value,
+                },
+                group_class: 'fr-input-group',
+                widget_class: 'fr-input',
+            }) }}
+
+            {{ form_errors(form.restrictedTypes) }}
+        </div>
+
+        {{ form_errors(form.allVehicles) }}
+
+        {# Le poids et le gabarit ne se saisissent pas en ZFE #}
+        {% do form.heavyweightMaxWeight.setRendered %}
+        {% do form.maxWidth.setRendered %}
+        {% do form.maxLength.setRendered %}
+        {% do form.maxHeight.setRendered %}
+    </fieldset>
+{% else %}
 <fieldset
     class="fr-fieldset {% if form.allVehicles.vars.errors|length > 0 %}fr-fieldset--error{% endif %}"
-    {% if not isZfe %}role="radiogroup"{% endif %}
+    role="radiogroup"
     aria-labelledby="{{ idPrefix }}-allVehicles-legend {% if form.allVehicles.vars.errors|length > 0 %}{{ form.allVehicles.vars.id }}_error{% endif %}"
     data-controller="form-reveal"
 >
@@ -22,12 +131,7 @@
         label_attr: { 'id': idPrefix ~ '-allVehicles-legend', 'class': 'fr-fieldset__legend' }
     }) }}
 
-    {% if isZfe %}
-        <input type="hidden" name="{{ form.allVehicles.vars.full_name }}" value="no">
-        {% do form.allVehicles.setRendered %}
-    {% endif %}
-
-    {% for option in isZfe ? [] : form.allVehicles %}
+    {% for option in form.allVehicles %}
         <div class="fr-fieldset__element">
             <div class="fr-radio-group fr-radio-rich {% if option.vars.value == 'no' %}app-someVehicles__radiogroup{% endif %}" data-testid="allVehicles-{{ index }}-{{ option.vars.value }}">
                 {{ form_widget(option, {
@@ -48,7 +152,7 @@
         </div>
     {% endfor %}
 
-    <div class="fr-fieldset__element {% if not isZfe %}fr-mt-n4v{% endif %}" data-form-reveal-target="section" {% if not isZfe and form.allVehicles.vars.value != 'no' %}hidden{% endif %}>
+    <div class="fr-fieldset__element fr-mt-n4v" data-form-reveal-target="section" {% if form.allVehicles.vars.value != 'no' %}hidden{% endif %}>
         <div class="app-card app-card--content-only app-someVehicles__form">
             <div class="app-card__content">
                 <fieldset class="fr-x-fieldset--raw" data-form-reveal-target="formControl">
@@ -186,6 +290,7 @@
 
     {{ form_errors(form.allVehicles) }}
 </fieldset>
+{% endif %}
 
 <fieldset
     class="fr-fieldset"

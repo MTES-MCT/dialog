@@ -30,6 +30,7 @@ final class SaveRegulationGeneralInfoCommandHandler
     public function __invoke(SaveRegulationGeneralInfoCommand $command): RegulationOrderRecord
     {
         $command->cleanOtherCategoryText();
+        $command->cleanWebsiteUrl();
 
         $regulationOrderTemplate = $command->regulationOrderTemplateUuid
             ? $this->queryBus->handle(new GetRegulationOrderTemplateQuery($command->regulationOrderTemplateUuid))
@@ -46,6 +47,7 @@ final class SaveRegulationGeneralInfoCommandHandler
                     title: $command->title,
                     otherCategoryText: $command->otherCategoryText,
                     regulationOrderTemplate: $regulationOrderTemplate,
+                    websiteUrl: $command->websiteUrl,
                 ),
             );
             $regulationOrderRecord = $this->regulationOrderRecordRepository->add(
@@ -74,6 +76,7 @@ final class SaveRegulationGeneralInfoCommandHandler
             title: $command->title,
             otherCategoryText: $command->otherCategoryText,
             regulationOrderTemplate: $regulationOrderTemplate,
+            websiteUrl: $command->websiteUrl,
         );
 
         $this->commandBus->handle(new CreateRegulationOrderHistoryCommand($regulationOrder, ActionTypeEnum::UPDATE->value));

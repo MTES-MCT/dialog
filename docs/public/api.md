@@ -49,6 +49,7 @@ Ci-dessous, un récapitulatif des champs acceptés aujourd’hui:
 - `subject` (string, nullable) — sujet: `roadMaintenance` | `incident` | `event` | `winterMaintenance` | `zfe` | `permanentRegulation` | `other`. Voir « Arrêté de zone à faibles émissions (ZFE) » pour les contraintes propres à `zfe`.
 - `otherCategoryText` (string, nullable, max 100)
 - `title` (string, max 255)
+- `websiteUrl` (string, nullable, max 255) — lien vers la page d'information de la collectivité ; pris en compte uniquement si `subject` vaut `zfe`
 - `measures` (array<object>, nullable)
   - `type` (string) — enum: `alternateRoad` | `noEntry` | `speedLimitation` | `parkingProhibited`
   - `maxSpeed` (integer, nullable) — requis uniquement si `type = speedLimitation`
@@ -136,7 +137,7 @@ d'une exception) sont ignorées. Une exception incomplète est ignorée silencie
 - `periods[*].recurrenceType`, `dailyRange.recurrenceType` (PeriodRecurrenceTypeEnum): `everyDay`, `certainDays`
 - `dailyRange.applicableDays` (ApplicableDayEnum): `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
 - `vehicleSet.restrictedTypes` / `vehicleSet.exemptedTypes` (VehicleTypeEnum, sous-ensembles):
-  - Restreints possibles: `heavyGoodsVehicle`, `dimensions`, `critair`, `hazardousMaterials`, `other`
+  - Restreints possibles: `heavyGoodsVehicle`, `dimensions`, `critair`, `hazardousMaterials`, `passengerCar` (véhicules particuliers), `lightCommercialVehicle` (véhicules utilitaires légers), `bus` (autobus et autocars), `motorcycle` (2, 3, 4 roues à moteur), `other`
   - Exemptés possibles: `commercial`, `emergencyServices`, `bicycle`, `pedestrians`, `taxi`, `carSharing`, `roadMaintenanceOrConstruction`, `cityLogistics`, `police`, `desserteLocale`, `localResident`, `other`
 - `vehicleSet.critairTypes` (CritairEnum): `critair0` (ex. VE), `critair1`, `critair2`, `critair3`, `critair4`, `critair5`
 
@@ -255,7 +256,10 @@ Un arrêté dont le `subject` vaut `zfe` obéit à des contraintes supplémentai
 - `category` vaut obligatoirement `temporaryRegulation` ;
 - le `type` de chaque mesure vaut `noEntry` (circulation interdite) ou `parkingProhibited` (stationnement interdit) ;
 - le `roadType` de chaque localisation vaut `wholeCity` (ville entière) ou `zone` (périmètre tracé) ;
-- chaque mesure précise les véhicules concernés : `vehicleSet.allVehicles` vaut `false` et `vehicleSet.restrictedTypes` n'est pas vide (par exemple `critair` accompagné de `critairTypes`).
+- chaque mesure précise les catégories Crit'Air concernées : `vehicleSet.allVehicles` vaut `false`, `vehicleSet.restrictedTypes` contient `critair` et `vehicleSet.critairTypes` n'est pas vide ;
+- `vehicleSet.restrictedTypes` peut limiter la mesure à certaines catégories de véhicules : `passengerCar`, `lightCommercialVehicle`, `heavyGoodsVehicle` (avec `heavyweightMaxWeight`, `3.5` pour un poids-lourd), `bus`, `motorcycle`, `other`. Les types `dimensions` et `hazardousMaterials` sont refusés.
+
+Le champ `websiteUrl` de l'arrêté permet d'indiquer la page d'information de la collectivité sur sa ZFE.
 
 #### Exemple : arrêté permanent (sans date de fin)
 

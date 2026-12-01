@@ -1,0 +1,21 @@
+<turbo-frame id="block_website_url">
+    <div class="app-card app-card--raised fr-mt-2w" data-testid="website_url">
+        <div class="app-card__content">
+            <h3 class="fr-h4 fr-mb-2w">{{ 'regulation.website_url'|trans }}</h3>
+            {{ form_start(form) }}
+                {{ form_row(form.websiteUrl, { group_class: 'fr-input-group', widget_class: 'fr-input' }) }}
+                <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm fr-mt-2w">
+                    <li>
+                        {{ form_widget(form.save, { attr: { class: 'fr-btn' } }) }}
+                    </li>
+                    <li>
+                        {# Turbo recharge le bloc depuis la page de l'arrêté #}
+                        <a href="{{ path('app_regulation_detail', { uuid }) }}" class="fr-btn fr-btn--tertiary">
+                            {{ 'common.cancel'|trans }}
+                        </a>
+                    </li>
+                </ul>
+            {{ form_end(form) }}
+        </div>
+    </div>
+</turbo-frame>

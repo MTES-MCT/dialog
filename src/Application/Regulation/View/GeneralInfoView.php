@@ -27,6 +27,7 @@ readonly class GeneralInfoView implements OrganizationRegulationAccessInterface
         public string $title,
         public ?\DateTimeInterface $startDate,
         public ?\DateTimeInterface $endDate,
+        public ?string $websiteUrl = null,
     ) {
     }
 
