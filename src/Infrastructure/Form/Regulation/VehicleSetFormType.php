@@ -13,6 +13,8 @@ use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 final class VehicleSetFormType extends AbstractType
@@ -37,7 +39,7 @@ final class VehicleSetFormType extends AbstractType
             ->add(
                 'restrictedTypes',
                 ChoiceType::class,
-                options: $this->getRestrictedTypesOptions(),
+                options: $this->getRestrictedTypesOptions(includeCritair: $options['isZfe']),
             )
             ->add(
                 'heavyweightMaxWeight',
@@ -111,6 +113,20 @@ final class VehicleSetFormType extends AbstractType
             )
         ;
 
+        // Les catégories Crit'Air sont réservées aux arrêtés ZFE. Une mesure d'un autre arrêté
+        // qui en porte déjà (saisie antérieure) les conserve pour rester modifiable.
+        $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event) use ($options): void {
+            $command = $event->getData();
+
+            if (!$options['isZfe'] && \in_array(VehicleTypeEnum::CRITAIR->value, $command->restrictedTypes ?? [], true)) {
+                $event->getForm()->add(
+                    'restrictedTypes',
+                    ChoiceType::class,
+                    options: $this->getRestrictedTypesOptions(includeCritair: true),
+                );
+            }
+        });
+
         $builder->get('critairTypes')
             ->addModelTransformer(
                 new CallbackTransformer(
@@ -132,11 +148,15 @@ final class VehicleSetFormType extends AbstractType
             );
     }
 
-    private function getRestrictedTypesOptions(): array
+    private function getRestrictedTypesOptions(bool $includeCritair): array
     {
         $choices = [];
 
         foreach (VehicleTypeEnum::restrictedCases() as $case) {
+            if ($case === VehicleTypeEnum::CRITAIR && !$includeCritair) {
+                continue;
+            }
+
             $choices[\sprintf('regulation.vehicle_set.type.%s', $case->value)] = $case->value;
         }
 
@@ -187,6 +207,8 @@ final class VehicleSetFormType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => SaveVehicleSetCommand::class,
+            'isZfe' => false,
         ]);
+        $resolver->setAllowedTypes('isZfe', 'boolean');
     }
 }

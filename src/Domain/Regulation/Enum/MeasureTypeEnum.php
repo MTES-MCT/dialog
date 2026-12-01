@@ -14,6 +14,16 @@ enum MeasureTypeEnum: string
     // Mise en sens unique : la circulation n'est autorisée que dans le sens indiqué par chaque emprise
     case ONE_WAY = 'oneWay';
 
+    /**
+     * Types de restriction autorisés dans un arrêté de zone à faibles émissions (ZFE).
+     *
+     * @return self[]
+     */
+    public static function zfeCases(): array
+    {
+        return [self::NO_ENTRY, self::PARKING_PROHIBITED];
+    }
+
     public function getCifsKey(): string
     {
         return match ($this) {

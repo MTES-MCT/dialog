@@ -24,7 +24,7 @@ enum CritairEnum: string
             3 => CritairEnum::CRITAIR_3,
             2 => CritairEnum::CRITAIR_2,
             1 => CritairEnum::CRITAIR_1,
-            '0 / VE' => CritairEnum::CRITAIR_0,
+            '0 / Véhicule électrique' => CritairEnum::CRITAIR_0,
         ];
     }
 

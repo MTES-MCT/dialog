@@ -8,6 +8,7 @@ use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 final class AddRegulationControllerTest extends AbstractWebTestCase
 {
@@ -402,6 +403,113 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $response = $client->getResponse();
         $data = json_decode($response->getContent(), true);
         $this->assertSame(['message' => 'Unauthorized'], $data);
+    }
+
+    /**
+     * @param array<string, mixed> $measure valeurs de la mesure à surcharger
+     *
+     * @return array<string, mixed>
+     */
+    private function zfePayload(string $identifier, array $measure = [], ?string $category = null): array
+    {
+        return [
+            'identifier' => $identifier,
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => $category ?? RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ZFE->value,
+            'title' => 'Zone à faibles émissions',
+            'measures' => [array_merge([
+                'type' => 'noEntry',
+                'vehicleSet' => [
+                    'allVehicles' => false,
+                    'restrictedTypes' => ['critair'],
+                    'critairTypes' => ['critair4', 'critair5'],
+                ],
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'startTime' => '2025-10-16T13:01:02.887Z',
+                    'endDate' => '2025-10-17T13:01:02.887Z',
+                    'endTime' => '2025-10-17T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                ]],
+                'locations' => [[
+                    'roadType' => 'wholeCity',
+                    'wholeCity' => ['cityCode' => '93070', 'cityLabel' => 'Saint-Ouen-sur-Seine'],
+                ]],
+            ], $measure)],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function postRegulation(KernelBrowser $client, array $payload): void
+    {
+        $client->request(
+            'POST',
+            '/api/regulations',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_CLIENT_ID' => 'clientId',
+                'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+            ],
+            json_encode($payload),
+        );
+    }
+
+    public function testAddZfeRegulation(): void
+    {
+        $client = static::createClient();
+
+        $this->postRegulation($client, $this->zfePayload('ZFE-2025-001'));
+        $this->assertResponseStatusCodeSame(201);
+    }
+
+    public function testAddZfeRegulationMustBeTemporary(): void
+    {
+        $client = static::createClient();
+
+        $this->postRegulation(
+            $client,
+            $this->zfePayload('ZFE-2025-002', category: RegulationOrderCategoryEnum::PERMANENT_REGULATION->value),
+        );
+        $this->assertResponseStatusCodeSame(422);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $violations = array_column($data['violations'], 'title', 'propertyPath');
+        $this->assertSame(
+            ['generalInfo.category' => 'Les arrêtés ZFE sont obligatoirement temporaires.'],
+            $violations,
+        );
+    }
+
+    public function testAddZfeRegulationRefusesOtherTypesAllVehiclesAndRoads(): void
+    {
+        $client = static::createClient();
+
+        $this->postRegulation($client, $this->zfePayload('ZFE-2025-003', [
+            'type' => 'speedLimitation',
+            'maxSpeed' => 30,
+            'vehicleSet' => ['allVehicles' => true],
+            'locations' => [[
+                'roadType' => 'lane',
+                'namedStreet' => ['cityCode' => '93070', 'cityLabel' => 'Saint-Ouen-sur-Seine', 'roadName' => 'Rue Ardoin'],
+            ]],
+        ]));
+        $this->assertResponseStatusCodeSame(422);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $violations = array_column($data['violations'], 'title', 'propertyPath');
+        $this->assertSame(
+            [
+                'type' => 'Un arrêté ZFE ne peut porter que sur une circulation interdite ou un stationnement interdit.',
+                'vehicleSet.allVehicles' => 'Un arrêté ZFE doit préciser les véhicules concernés.',
+                'locations[0].roadType' => 'Un arrêté ZFE s\'applique à une ville entière ou à une zone.',
+            ],
+            $violations,
+        );
     }
 
     public function testAddRegulationValidationErrors(): void

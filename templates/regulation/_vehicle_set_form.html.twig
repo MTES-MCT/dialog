@@ -8,10 +8,12 @@
     other: 'restricted-details-other-' ~ idPrefix,
 } %}
 {% set exemptedDetailsOtherClass = 'exempted-details-other-' ~ idPrefix %}
+{# Arrêté ZFE : la restriction vise toujours certains véhicules, le choix « tous / certains » disparaît #}
+{% set isZfe = isZfe|default(false) %}
 
 <fieldset
     class="fr-fieldset {% if form.allVehicles.vars.errors|length > 0 %}fr-fieldset--error{% endif %}"
-    role="radiogroup"
+    {% if not isZfe %}role="radiogroup"{% endif %}
     aria-labelledby="{{ idPrefix }}-allVehicles-legend {% if form.allVehicles.vars.errors|length > 0 %}{{ form.allVehicles.vars.id }}_error{% endif %}"
     data-controller="form-reveal"
 >
@@ -20,7 +22,12 @@
         label_attr: { 'id': idPrefix ~ '-allVehicles-legend', 'class': 'fr-fieldset__legend' }
     }) }}
 
-    {% for option in form.allVehicles %}
+    {% if isZfe %}
+        <input type="hidden" name="{{ form.allVehicles.vars.full_name }}" value="no">
+        {% do form.allVehicles.setRendered %}
+    {% endif %}
+
+    {% for option in isZfe ? [] : form.allVehicles %}
         <div class="fr-fieldset__element">
             <div class="fr-radio-group fr-radio-rich {% if option.vars.value == 'no' %}app-someVehicles__radiogroup{% endif %}" data-testid="allVehicles-{{ index }}-{{ option.vars.value }}">
                 {{ form_widget(option, {
@@ -41,7 +48,7 @@
         </div>
     {% endfor %}
 
-    <div class="fr-fieldset__element fr-mt-n4v" data-form-reveal-target="section" {% if form.allVehicles.vars.value != 'no' %}hidden{% endif %}>
+    <div class="fr-fieldset__element {% if not isZfe %}fr-mt-n4v{% endif %}" data-form-reveal-target="section" {% if not isZfe and form.allVehicles.vars.value != 'no' %}hidden{% endif %}>
         <div class="app-card app-card--content-only app-someVehicles__form">
             <div class="app-card__content">
                 <fieldset class="fr-x-fieldset--raw" data-form-reveal-target="formControl">

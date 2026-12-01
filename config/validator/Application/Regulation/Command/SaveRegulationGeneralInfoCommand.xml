@@ -30,6 +30,13 @@
                     </constraint>
                 </option>
             </constraint>
+            <!-- Un arrêté ZFE est obligatoirement temporaire (une nature vide est déjà signalée par NotBlank) -->
+            <constraint name="Expression">
+                <option name="expression">
+                    this.subject != 'zfe' or this.category in [null, '', 'temporaryRegulation']
+                </option>
+                <option name="message">regulation.general_info.error.zfe_must_be_temporary</option>
+            </constraint>
         </property>
         <property name="subject">
             <constraint name="When">
@@ -43,6 +50,8 @@
                             <value>incident</value>
                             <value>event</value>
                             <value>winterMaintenance</value>
+                            <value>zfe</value>
+                            <value>permanentRegulation</value>
                             <value>other</value>
                         </option>
                     </constraint>

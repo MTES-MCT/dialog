@@ -46,7 +46,7 @@ Ci-dessous, un récapitulatif des champs acceptés aujourd’hui:
 
 - `identifier` (string, max 60) — identifiant d’arrêté, ex: `F2025/001`
 - `category` (string) — catégorie de l’arrêté: `temporaryRegulation` | `permanentRegulation`
-- `subject` (string, nullable) — sujet: `roadMaintenance` | `incident` | `event` | `winterMaintenance` | `other`
+- `subject` (string, nullable) — sujet: `roadMaintenance` | `incident` | `event` | `winterMaintenance` | `zfe` | `permanentRegulation` | `other`. Voir « Arrêté de zone à faibles émissions (ZFE) » pour les contraintes propres à `zfe`.
 - `otherCategoryText` (string, nullable, max 100)
 - `title` (string, max 255)
 - `measures` (array<object>, nullable)
@@ -247,6 +247,15 @@ Restriction sur toute la commune, sauf une voie entière et une section de route
   ]
 }
 ```
+
+#### Arrêté de zone à faibles émissions (ZFE)
+
+Un arrêté dont le `subject` vaut `zfe` obéit à des contraintes supplémentaires. Une requête qui ne les respecte pas est refusée (`422`) :
+
+- `category` vaut obligatoirement `temporaryRegulation` ;
+- le `type` de chaque mesure vaut `noEntry` (circulation interdite) ou `parkingProhibited` (stationnement interdit) ;
+- le `roadType` de chaque localisation vaut `wholeCity` (ville entière) ou `zone` (périmètre tracé) ;
+- chaque mesure précise les véhicules concernés : `vehicleSet.allVehicles` vaut `false` et `vehicleSet.restrictedTypes` n'est pas vide (par exemple `critair` accompagné de `critairTypes`).
 
 #### Exemple : arrêté permanent (sans date de fin)
 

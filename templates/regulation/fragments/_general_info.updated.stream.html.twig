@@ -9,8 +9,9 @@
 </turbo-stream>
 
 {# La catégorie conditionne l'affichage des dates de fin dans les formulaires
-   de mesure : on re-rend les blocs concernés pour éviter un état périmé. #}
-{% if categoryChanged %}
+   de mesure, et l'objet ZFE les choix qu'ils proposent : on re-rend les blocs
+   concernés pour éviter un état périmé. #}
+{% if measureFormsOutdated %}
     {% for measure in measures %}
         <turbo-stream action="replace" target="block_measure_{{ measure.uuid }}">
             <template>

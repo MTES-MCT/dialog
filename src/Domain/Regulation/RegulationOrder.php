@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Regulation;
 
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
@@ -80,6 +81,11 @@ class RegulationOrder
     public function isPermanent(): bool
     {
         return $this->category === RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
+    }
+
+    public function isZfe(): bool
+    {
+        return $this->subject === RegulationSubjectEnum::ZFE->value;
     }
 
     public function getRegulationOrderTemplate(): ?RegulationOrderTemplate
