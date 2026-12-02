@@ -193,6 +193,65 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    public function testAddRegulationWithGeocodingOutageFailsEvenWithAcceptWithErrors(): void
+    {
+        $client = static::createClient();
+        $headers = ['HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $periods = [[
+            'startDate' => '2025-10-16T13:01:02.887Z',
+            'recurrenceType' => 'everyDay',
+            'isPermanent' => true,
+        ]];
+
+        $payload = [
+            'identifier' => 'API-GEOCODING-OUTAGE',
+            'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Panne du géocodeur',
+            'measures' => [[
+                'type' => 'noEntry',
+                'periods' => $periods,
+                'locations' => [
+                    [
+                        'roadType' => 'lane',
+                        'namedStreet' => [
+                            'cityCode' => '93070',
+                            'cityLabel' => 'saint ouen sur seine',
+                            'roadName' => 'rue eugène berthoud',
+                            'direction' => 'BOTH',
+                        ],
+                    ],
+                    [
+                        'roadType' => 'lane',
+                        'namedStreet' => [
+                            'cityCode' => '44195',
+                            'cityLabel' => 'Savenay (44260)',
+                            'roadBanId' => '44195_0137',
+                            'roadName' => 'Route du Grand Brossais',
+                            'fromHouseNumber' => '503', // API Adresse renvoie une erreur HTTP 503 (cf. APIAdresseMockClient)
+                            'toHouseNumber' => '37bis',
+                            'direction' => 'BOTH',
+                        ],
+                    ],
+                ],
+            ]],
+        ];
+
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(503);
+        $this->assertResponseHeaderSame('Retry-After', '60');
+        $this->assertSame([
+            'status' => 503,
+            'detail' => 'Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.',
+        ], json_decode($client->getResponse()->getContent(), true));
+
+        // Rien n'est enregistré : l'intégrateur peut renvoyer l'arrêté plus tard.
+        $client->request('GET', '/api/regulations/API-GEOCODING-OUTAGE', [], [], $headers);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
     public function testAddRegulationWithInvalidGeoJSONRejectsOnlyThatLocation(): void
     {
         $client = static::createClient();

@@ -74,6 +74,8 @@ final class UpdateRegulationController
             une mesure (type, périodes, véhicules...) rejette toutes ses localisations. Les rejets sont listés
             dans `rejectedLocations` et consultables via `GET /api/regulations/{identifier}/rejected-locations`.
             Si aucune localisation ne peut être intégrée, l'arrêté n'est pas modifié (erreur `422`).
+            Une panne du service de géocodage n'est jamais traitée comme un rejet : la requête échoue
+            (erreur `503`) et l'arrêté n'est pas modifié, afin de pouvoir la renvoyer plus tard.
 
             ### Authentification
             Cette route est privée : elle nécessite l'envoi des entêtes `X-Client-Id` et `X-Client-Secret`
@@ -339,6 +341,17 @@ final class UpdateRegulationController
                         ],
                     ),
                 ),
+            ],
+        ),
+    )]
+    #[OA\Response(
+        response: 503,
+        description: 'Service de géocodage momentanément indisponible (panne, et non donnée introuvable) : rien n\'est enregistré, réessayer plus tard (voir l\'en-tête `Retry-After`), y compris avec `acceptWithErrors=true`',
+        content: new OA\JsonContent(
+            type: 'object',
+            properties: [
+                new OA\Property(property: 'status', type: 'integer', example: 503),
+                new OA\Property(property: 'detail', type: 'string', example: 'Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.'),
             ],
         ),
     )]

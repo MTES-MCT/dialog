@@ -7,6 +7,7 @@ namespace App\Infrastructure\Controller\Regulation\Fragments;
 use App\Application\CommandBusInterface;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\Exception\OrganizationCannotInterveneOnGeometryException;
@@ -166,6 +167,15 @@ final class UpdateMeasureController extends AbstractRegulationController
                 LocationErrorTargetResolver::resolve($locationForm, $exc->roadType, ['roadNumber'])->addError(
                     new FormError(
                         $this->translator->trans('regulation.location.error.numbered_road_geocoding_failed', [], 'validators'),
+                    ),
+                );
+            } catch (GeocodingUnavailableException $exc) {
+                $commandFailed = true;
+                \Sentry\captureException($exc);
+                $locationForm = $form->get('locations')->get((string) $exc->getLocationIndex());
+                LocationErrorTargetResolver::resolve($locationForm, RoadTypeEnum::LANE->value, ['roadName'])->addError(
+                    new FormError(
+                        $this->translator->trans('regulation.location.error.geocoding_unavailable', [], 'validators'),
                     ),
                 );
             } catch (GeocodingFailureException $exc) {

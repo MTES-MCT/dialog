@@ -31,6 +31,10 @@ final class APIAdresseMockClient extends MockHttpClient
         $type = isset($options['query']['type']) ? $options['query']['type'] : 'street';
         $query = $options['query']['q'];
 
+        if ($type === 'housenumber' && str_starts_with($query, '503 ')) {
+            return new MockResponse('Service Unavailable', ['http_code' => 503]); // Simulate API Adresse outage
+        }
+
         $features = match ([$type, $query]) {
             ['municipality', 'Dijon'] => [
                 [

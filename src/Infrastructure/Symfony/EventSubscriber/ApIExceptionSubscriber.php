@@ -7,6 +7,7 @@ namespace App\Infrastructure\Symfony\EventSubscriber;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\EmptyRoadBanIdException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\Exception\OrganizationCannotInterveneOnGeometryException;
@@ -89,6 +90,17 @@ final class ApIExceptionSubscriber implements EventSubscriberInterface
                     iterator_to_array($exception->getViolations()),
                 ),
             ], 422);
+        }
+
+        if ($exception instanceof GeocodingUnavailableException) {
+            $this->logger->error('Geocoding service unavailable', [
+                'exception' => $exception,
+            ]);
+
+            return new JsonResponse([
+                'status' => 503,
+                'detail' => $this->translator->trans('regulation.location.error.geocoding_unavailable', [], 'validators'),
+            ], 503, ['Retry-After' => '60']);
         }
 
         foreach ($this->getErrorMap() as [$exceptionClass, $detail]) {
