@@ -25,6 +25,7 @@ final class SaveMeasureCommand implements CommandInterface
     public array $permissions = []; // For validation
     // Si vrai, une localisation dont l'enregistrement échoue (géocodage, compétence...) est ignorée
     // au lieu de faire échouer toute la mesure : l'erreur est consignée dans $rejectedLocations.
+    // Une panne du géocodage (GeocodingUnavailableException) n'est jamais ignorée.
     public bool $rejectFailingLocations = false;
     /** @var array<int, \Throwable> Erreurs indexées par position de la localisation dans */
     public array $rejectedLocations = [];

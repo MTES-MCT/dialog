@@ -7,6 +7,7 @@ namespace App\Application\Regulation\Command;
 use App\Application\CommandBusInterface;
 use App\Application\DateUtilsInterface;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\OrganizationCannotInterveneOnGeometryException;
 use App\Application\Exception\ZoneWithoutStreetsException;
 use App\Application\IdFactoryInterface;
@@ -129,7 +130,8 @@ final class SaveMeasureCommandHandler
                 $location = $this->commandBus->handle($locationCommand);
                 $measure->addLocation($location);
             } catch (GeocodingFailureException|OrganizationCannotInterveneOnGeometryException|ZoneWithoutStreetsException|ValidationFailedException $e) {
-                if ($command->rejectFailingLocations) {
+                // Une panne du géocodage n'est pas imputable à la localisation : elle fait échouer l'ensemble.
+                if ($command->rejectFailingLocations && !$e instanceof GeocodingUnavailableException) {
                     $command->rejectedLocations[$index] = $e;
                     continue;
                 }
