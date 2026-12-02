@@ -193,6 +193,60 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    public function testAddRegulationWithInvalidGeoJSONRejectsOnlyThatLocation(): void
+    {
+        $client = static::createClient();
+        $headers = ['HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $periods = [[
+            'startDate' => '2025-10-16T13:01:02.887Z',
+            'recurrenceType' => 'everyDay',
+            'isPermanent' => true,
+        ]];
+        $rawGeoJSONLocation = static fn (string $geometry): array => [
+            'roadType' => 'rawGeoJSON',
+            'rawGeoJSON' => ['label' => 'Tracé libre', 'geometry' => $geometry],
+        ];
+        $validGeometry = '{"type":"LineString","coordinates":[[2.3477,48.9053],[2.3485,48.9049],[2.3493,48.9046]]}';
+
+        $payload = [
+            'identifier' => 'API-PARTIAL-GEOJSON',
+            'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Tracé GeoJSON invalide',
+            'measures' => [
+                [
+                    'type' => 'noEntry',
+                    'periods' => $periods,
+                    'locations' => [
+                        $rawGeoJSONLocation('{"type":"LineString","coordinates":"invalid"}'),
+                        $rawGeoJSONLocation($validGeometry),
+                    ],
+                ],
+                [
+                    'type' => 'noEntry',
+                    'periods' => $periods,
+                    'locations' => [$rawGeoJSONLocation($validGeometry)],
+                ],
+            ],
+        ];
+
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(201);
+        $rejected = json_decode($client->getResponse()->getContent(), true)['rejectedLocations'];
+        $this->assertCount(1, $rejected);
+        $this->assertSame([0, 0], [$rejected[0]['measureIndex'], $rejected[0]['locationIndex']]);
+        $this->assertSame('measures[0].locations[0].rawGeoJSON.geometry', $rejected[0]['errors'][0]['propertyPath']);
+
+        $client->request('GET', '/api/regulations/API-PARTIAL-GEOJSON', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $measures = json_decode($client->getResponse()->getContent(), true)['measures'];
+        $this->assertCount(2, $measures);
+        $this->assertCount(1, $measures[0]['locations']);
+        $this->assertCount(1, $measures[1]['locations']);
+    }
+
     public function testAddRegulationWithOneWayRawGeoJSON(): void
     {
         $client = static::createClient();
