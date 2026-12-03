@@ -45,6 +45,7 @@ final class AddRegulationController
                 new OA\Property(property: 'subject', type: 'string', enum: ['roadMaintenance', 'incident', 'event', 'winterMaintenance', 'zfe', 'permanentRegulation', 'other'], nullable: true, example: 'roadMaintenance'),
                 new OA\Property(property: 'otherCategoryText', type: 'string', nullable: true, maxLength: 100, example: null),
                 new OA\Property(property: 'title', type: 'string', maxLength: 255, example: 'Travaux de voirie rue Exemple'),
+                new OA\Property(property: 'websiteUrl', type: 'string', maxLength: 255, nullable: true, description: "Lien vers la page d'information de la collectivité. Pris en compte uniquement si `subject` vaut `zfe`.", example: 'https://www.metropole-rouen-normandie.fr/zfe'),
                 new OA\Property(
                     property: 'measures',
                     type: 'array',
@@ -61,7 +62,7 @@ final class AddRegulationController
                                 nullable: true,
                                 properties: [
                                     new OA\Property(property: 'allVehicles', type: 'boolean', nullable: true, example: false),
-                                    new OA\Property(property: 'restrictedTypes', type: 'array', items: new OA\Items(type: 'string', enum: ['heavyGoodsVehicle', 'dimensions', 'critair', 'hazardousMaterials', 'other']), nullable: true),
+                                    new OA\Property(property: 'restrictedTypes', type: 'array', items: new OA\Items(type: 'string', enum: ['heavyGoodsVehicle', 'dimensions', 'critair', 'hazardousMaterials', 'passengerCar', 'lightCommercialVehicle', 'bus', 'motorcycle', 'other']), nullable: true),
                                     new OA\Property(property: 'exemptedTypes', type: 'array', items: new OA\Items(type: 'string', enum: ['commercial', 'emergencyServices', 'bicycle', 'pedestrians', 'taxi', 'carSharing', 'roadMaintenanceOrConstruction', 'cityLogistics', 'police', 'desserteLocale', 'localResident', 'other']), nullable: true),
                                     new OA\Property(property: 'otherRestrictedTypeText', type: 'string', nullable: true),
                                     new OA\Property(property: 'otherExemptedTypeText', type: 'string', nullable: true),

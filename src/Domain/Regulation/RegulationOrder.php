@@ -22,6 +22,8 @@ class RegulationOrder
         private ?string $subject = null,
         private ?string $otherCategoryText = null,
         private ?RegulationOrderTemplate $regulationOrderTemplate = null,
+        // Lien vers la page d'information de la collectivité (arrêtés ZFE)
+        private ?string $websiteUrl = null,
     ) {
         $this->measures = new ArrayCollection();
     }
@@ -93,6 +95,11 @@ class RegulationOrder
         return $this->regulationOrderTemplate;
     }
 
+    public function getWebsiteUrl(): ?string
+    {
+        return $this->websiteUrl;
+    }
+
     public function update(
         string $identifier,
         string $category,
@@ -100,6 +107,7 @@ class RegulationOrder
         ?string $subject = null,
         ?string $otherCategoryText = null,
         ?RegulationOrderTemplate $regulationOrderTemplate = null,
+        ?string $websiteUrl = null,
     ): void {
         $this->identifier = $identifier;
         $this->category = $category;
@@ -107,5 +115,6 @@ class RegulationOrder
         $this->subject = $subject;
         $this->otherCategoryText = $otherCategoryText;
         $this->regulationOrderTemplate = $regulationOrderTemplate;
+        $this->websiteUrl = $websiteUrl;
     }
 }

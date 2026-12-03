@@ -173,6 +173,14 @@ final class GetRegulationController
                     example: 'https://storage.dialog.beta.gouv.fr/regulationOrder/123e4567/arrete.pdf',
                 ),
                 new OA\Property(
+                    property: 'websiteUrl',
+                    type: 'string',
+                    nullable: true,
+                    description: "Lien vers la page d'information de la collectivité sur sa zone à faibles émissions. "
+                        . 'Renseigné uniquement pour un arrêté dont le `subject` vaut `zfe`, `null` sinon.',
+                    example: 'https://www.metropole-rouen-normandie.fr/zfe',
+                ),
+                new OA\Property(
                     property: 'organization',
                     type: 'object',
                     description: "Organisation (collectivité, gestionnaire de voirie, etc.) émettrice de l'arrêté.",

@@ -21,6 +21,8 @@ final class SaveRegulationGeneralInfoCommand implements CommandInterface
     public ?Organization $organization;
 
     public ?string $regulationOrderTemplateUuid = null;
+    // Lien vers la page d'information de la collectivité : propre aux arrêtés ZFE
+    public ?string $websiteUrl = null;
 
     public function __construct(
         public readonly ?RegulationOrderRecord $regulationOrderRecord = null,
@@ -41,6 +43,7 @@ final class SaveRegulationGeneralInfoCommand implements CommandInterface
         $command->otherCategoryText = $regulationOrder?->getOtherCategoryText();
         $command->title = $regulationOrder?->getTitle();
         $command->regulationOrderTemplateUuid = $regulationOrder?->getRegulationOrderTemplate()?->getUuid();
+        $command->websiteUrl = $regulationOrder?->getWebsiteUrl();
 
         return $command;
     }
@@ -49,6 +52,13 @@ final class SaveRegulationGeneralInfoCommand implements CommandInterface
     {
         if ($this->subject !== RegulationSubjectEnum::OTHER->value) {
             $this->otherCategoryText = null;
+        }
+    }
+
+    public function cleanWebsiteUrl(): void
+    {
+        if ($this->subject !== RegulationSubjectEnum::ZFE->value || $this->websiteUrl === '') {
+            $this->websiteUrl = null;
         }
     }
 }

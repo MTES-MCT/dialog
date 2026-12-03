@@ -50,6 +50,7 @@ final class GetGeneralInfoQueryHandler
             title: $row['title'],
             startDate: $row['overallStartDate'] ? new \DateTimeImmutable($row['overallStartDate']) : null,
             endDate: $row['overallEndDate'] ? new \DateTimeImmutable($row['overallEndDate']) : null,
+            websiteUrl: $row['websiteUrl'],
         );
     }
 }
