@@ -3,6 +3,9 @@
         <div class="app-card__content">
             <h3 class="fr-h4 fr-mb-2w">{{ 'regulation.website_url'|trans }}</h3>
             {{ form_start(form) }}
+                {# Le formulaire valide toutes les informations générales de l'arrêté : une erreur sur
+                   un champ qu'il n'affiche pas (identifiant, intitulé...) remonte ici. #}
+                {{ form_errors(form) }}
                 {{ form_row(form.websiteUrl, { group_class: 'fr-input-group', widget_class: 'fr-input' }) }}
                 <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm fr-mt-2w">
                     <li>

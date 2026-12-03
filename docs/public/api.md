@@ -259,6 +259,8 @@ Un arrêté dont le `subject` vaut `zfe` obéit à des contraintes supplémentai
 - chaque mesure précise les catégories Crit'Air concernées : `vehicleSet.allVehicles` vaut `false`, `vehicleSet.restrictedTypes` contient `critair` et `vehicleSet.critairTypes` n'est pas vide ;
 - `vehicleSet.restrictedTypes` peut limiter la mesure à certaines catégories de véhicules : `passengerCar`, `lightCommercialVehicle`, `heavyGoodsVehicle` (avec `heavyweightMaxWeight`, `3.5` pour un poids-lourd), `bus`, `motorcycle`, `other`. Les types `dimensions` et `hazardousMaterials` sont refusés.
 
+Une mesure ZFE s'applique aux véhicules qui ont l'une des catégories Crit'Air indiquées **et**, si des catégories de véhicules sont précisées, appartiennent à l'une d'elles. L'export DATEX II l'exprime par un `ConditionSet` en `and` regroupant les deux listes.
+
 Le champ `websiteUrl` de l'arrêté permet d'indiquer la page d'information de la collectivité sur sa ZFE.
 
 #### Exemple : arrêté permanent (sans date de fin)

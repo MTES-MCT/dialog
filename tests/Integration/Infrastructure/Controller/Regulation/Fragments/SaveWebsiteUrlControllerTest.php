@@ -115,6 +115,26 @@ final class SaveWebsiteUrlControllerTest extends AbstractWebTestCase
         $this->assertSame('Cette chaîne est trop longue. Elle doit contenir au maximum 255 caractères.', $crawler->filter('#website_url_form_websiteUrl_error')->text());
     }
 
+    public function testFormLevelErrorsAreDisplayed(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/website_url/form');
+
+        // Une erreur qui ne porte sur aucun champ affiché (ici un champ inattendu) remonte au niveau du formulaire
+        $form = $crawler->selectButton('Valider')->form();
+        $values = $form->getPhpValues();
+        $values['website_url_form']['websiteUrl'] = 'https://www.exemple.fr/zfe';
+        $values['website_url_form']['unexpected'] = '1';
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString(
+            'Ce formulaire ne doit pas contenir de champs supplémentaires.',
+            $crawler->filter('[data-testid="website_url"] form')->text(),
+        );
+    }
+
     public function testBlockOnlyExistsForZfeRegulations(): void
     {
         $client = $this->login();
