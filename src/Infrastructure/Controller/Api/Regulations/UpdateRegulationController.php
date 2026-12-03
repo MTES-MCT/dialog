@@ -76,7 +76,7 @@ final class UpdateRegulationController
                 new OA\Property(property: 'identifier', type: 'string', maxLength: 60, example: 'F2025/001'),
                 new OA\Property(property: 'status', type: 'string', enum: ['draft', 'published'], example: 'draft'),
                 new OA\Property(property: 'category', type: 'string', enum: ['temporaryRegulation', 'permanentRegulation'], example: 'temporaryRegulation'),
-                new OA\Property(property: 'subject', type: 'string', enum: ['roadMaintenance', 'incident', 'event', 'winterMaintenance', 'other'], nullable: true, example: 'roadMaintenance'),
+                new OA\Property(property: 'subject', type: 'string', enum: ['roadMaintenance', 'incident', 'event', 'winterMaintenance', 'zfe', 'permanentRegulation', 'other'], nullable: true, example: 'roadMaintenance'),
                 new OA\Property(property: 'otherCategoryText', type: 'string', nullable: true, maxLength: 100, example: null),
                 new OA\Property(property: 'title', type: 'string', maxLength: 255, example: 'Travaux de voirie rue Exemple'),
                 new OA\Property(

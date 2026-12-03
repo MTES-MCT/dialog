@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Domain\Regulation;
 
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Domain\Regulation\Measure;
 use App\Domain\Regulation\RegulationOrder;
 use App\Domain\Regulation\RegulationOrderTemplate;
@@ -35,7 +36,21 @@ final class RegulationOrderTest extends TestCase
         $this->assertEmpty($regulationOrder->getOtherCategoryText());
         $this->assertNull($regulationOrder->getSubject());
         $this->assertFalse($regulationOrder->isPermanent());
+        $this->assertFalse($regulationOrder->isZfe());
         $this->assertSame($regulationOrderTemplate, $regulationOrder->getRegulationOrderTemplate());
+    }
+
+    public function testIsZfe(): void
+    {
+        $regulationOrder = new RegulationOrder(
+            uuid: '6598fd41-85cb-42a6-9693-1bc45f4dd392',
+            identifier: 'ZFE/2023',
+            category: RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            title: 'Zone à faibles émissions',
+            subject: RegulationSubjectEnum::ZFE->value,
+        );
+
+        $this->assertTrue($regulationOrder->isZfe());
     }
 
     public function testUpdate(): void

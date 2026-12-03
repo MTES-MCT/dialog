@@ -41,7 +41,7 @@ final class MeasureFormType extends AbstractType
             ->add(
                 'type',
                 ChoiceType::class,
-                options: $this->getTypeOptions(),
+                options: $this->getTypeOptions($options['isZfe']),
             )
             ->add(
                 'maxSpeed',
@@ -54,7 +54,9 @@ final class MeasureFormType extends AbstractType
                     ],
                 ],
             )
-            ->add('vehicleSet', VehicleSetFormType::class)
+            ->add('vehicleSet', VehicleSetFormType::class, [
+                'isZfe' => $options['isZfe'],
+            ])
             ->add('periods', CollectionType::class, [
                 'entry_type' => PeriodFormType::class,
                 'entry_options' => [
@@ -76,6 +78,7 @@ final class MeasureFormType extends AbstractType
                     'storage_areas' => $options['storage_areas'],
                     'permissions' => $options['permissions'],
                     'organization' => $options['organization'],
+                    'isZfe' => $options['isZfe'],
                 ],
                 'prototype_name' => '__location_name__',
                 'label' => false,
@@ -93,7 +96,7 @@ final class MeasureFormType extends AbstractType
         ;
     }
 
-    private function getTypeOptions(): array
+    private function getTypeOptions(bool $isZfe): array
     {
         $displayOrder = [
             MeasureTypeEnum::NO_ENTRY,
@@ -103,6 +106,14 @@ final class MeasureFormType extends AbstractType
             MeasureTypeEnum::NO_OVERTAKING,
             MeasureTypeEnum::ONE_WAY,
         ];
+
+        if ($isZfe) {
+            // Un arrêté ZFE ne propose que les types de restriction qui le concernent
+            $displayOrder = array_filter(
+                $displayOrder,
+                static fn (MeasureTypeEnum $case): bool => \in_array($case, MeasureTypeEnum::zfeCases(), true),
+            );
+        }
 
         $choices = [];
         foreach ($displayOrder as $case) {
@@ -125,6 +136,8 @@ final class MeasureFormType extends AbstractType
             'administrators' => [],
             'storage_areas' => [],
             'isPermanent' => false,
+            // Arrêté de zone à faibles émissions : restreint les choix de type, de localisation et de véhicules
+            'isZfe' => false,
             'permissions' => [],
             'organization' => null,
             'validation_groups' => ['Default', 'html_form'],
@@ -132,6 +145,7 @@ final class MeasureFormType extends AbstractType
         $resolver->setAllowedTypes('administrators', 'array');
         $resolver->setAllowedTypes('storage_areas', 'array');
         $resolver->setAllowedTypes('isPermanent', 'boolean');
+        $resolver->setAllowedTypes('isZfe', 'boolean');
         $resolver->setAllowedTypes('permissions', 'array');
         $resolver->setAllowedTypes('organization', ['null', Organization::class]);
     }

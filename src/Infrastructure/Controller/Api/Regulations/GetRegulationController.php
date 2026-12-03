@@ -125,9 +125,10 @@ final class GetRegulationController
                     property: 'subject',
                     type: 'string',
                     nullable: true,
-                    description: "Motif de l'arrêté lorsqu'il est temporaire. Valeurs possibles : "
+                    description: "Objet de l'arrêté. Valeurs possibles : "
                         . '`roadMaintenance` (travaux de voirie), `incident`, `event` (manifestation), '
-                        . '`winterMaintenance` (viabilité hivernale), `other`. `null` pour un arrêté permanent.',
+                        . '`winterMaintenance` (viabilité hivernale), `zfe` (zone à faibles émissions), `permanentRegulation` (réglementation permanente), `other`. '
+                        . 'Peut valoir `null`, notamment pour les arrêtés permanents saisis avant l\'ajout de `permanentRegulation`.',
                     example: 'roadMaintenance',
                 ),
                 new OA\Property(

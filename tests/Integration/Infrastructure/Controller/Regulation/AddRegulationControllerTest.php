@@ -59,6 +59,87 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertSame('Créé le 09/06/2023 à 01h00 par Mathieu MARCHOIS', $crawler->filter('[data-testid="history"]')->text());
     }
 
+    public function testSubjectComesBeforeCategoryAndImpliesIt(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/regulations/add');
+        $this->assertResponseStatusCodeSame(200);
+
+        // L'objet de l'arrêté est saisi avant sa nature
+        $selectIds = $crawler->filter('form[name="general_info_form"] select')->extract(['id']);
+        $this->assertLessThan(
+            array_search('general_info_form_category', $selectIds, true),
+            array_search('general_info_form_subject', $selectIds, true),
+        );
+
+        // Chaque objet porte la nature qui s'en déduit (lue par le contrôleur subject-category)
+        $subjectOptions = $crawler->filter('#general_info_form_subject option')->extract(['_text', 'value', 'data-category']);
+        $this->assertSame([
+            ['Sélectionner l\'objet de l\'arrêté', '', ''],
+            ['Travaux', 'roadMaintenance', 'temporaryRegulation'],
+            ['Incident ou péril', 'incident', 'temporaryRegulation'],
+            ['Évènement', 'event', 'temporaryRegulation'],
+            ['Viabilité hivernale', 'winterMaintenance', 'temporaryRegulation'],
+            ['Zone à faibles émissions (ZFE)', 'zfe', 'temporaryRegulation'],
+            ['Réglementation permanente', 'permanentRegulation', 'permanentRegulation'],
+            ['Autre', 'other', ''],
+        ], $subjectOptions);
+
+        $categoryOptions = $crawler->filter('#general_info_form_category option')->extract(['_text', 'value']);
+        $this->assertSame([
+            ['Sélectionner la nature de l\'arrếté', ''],
+            ['Permanent', 'permanentRegulation'],
+            ['Temporaire', 'temporaryRegulation'],
+        ], $categoryOptions);
+    }
+
+    public function testAddPermanentRegulation(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/regulations/add');
+
+        $saveButton = $crawler->selectButton('Continuer');
+        $form = $saveButton->form();
+        $form['general_info_form[identifier]'] = 'F2023/permanent';
+        $form['general_info_form[organization]'] = OrganizationFixture::SEINE_SAINT_DENIS_ID;
+        $form['general_info_form[title]'] = 'Zone 30 dans le centre-ville';
+        $form['general_info_form[subject]'] = RegulationSubjectEnum::PERMANENT_REGULATION->value;
+        $form['general_info_form[category]'] = RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
+
+        $client->submit($form);
+        $this->assertResponseStatusCodeSame(303);
+
+        $crawler = $client->followRedirect();
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertStringContainsString('Type de réglementation : Réglementation permanente', $crawler->filter('[data-testid="general_info"]')->text());
+    }
+
+    public function testZfeMustBeTemporary(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/regulations/add');
+
+        $saveButton = $crawler->selectButton('Continuer');
+        $form = $saveButton->form();
+        $form['general_info_form[identifier]'] = 'ZFE/2023';
+        $form['general_info_form[organization]'] = OrganizationFixture::SEINE_SAINT_DENIS_ID;
+        $form['general_info_form[title]'] = 'Zone à faibles émissions';
+        $form['general_info_form[subject]'] = RegulationSubjectEnum::ZFE->value;
+        $form['general_info_form[category]'] = RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
+
+        $crawler = $client->submit($form);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertSame('Les arrêtés ZFE sont obligatoirement temporaires.', $crawler->filter('#general_info_form_category_error')->text());
+
+        $form = $crawler->selectButton('Continuer')->form();
+        $form['general_info_form[category]'] = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
+        $client->submit($form);
+        $this->assertResponseStatusCodeSame(303);
+
+        $crawler = $client->followRedirect();
+        $this->assertStringContainsString('Type de réglementation : Zone à faibles émissions (ZFE)', $crawler->filter('[data-testid="general_info"]')->text());
+    }
+
     public function testWithDefaultIdentifier(): void
     {
         $client = $this->login();
@@ -106,6 +187,24 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(422);
         $this->assertSame('Cette valeur ne doit pas être vide.', $crawler->filter('#general_info_form_title_error')->text());
         $this->assertSame('Cette valeur ne doit pas être vide. Cette valeur doit être l\'un des choix proposés.', $crawler->filter('#general_info_form_category_error')->text());
+    }
+
+    public function testTemplateFieldStaysUsableAfterValidationError(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/regulations/add');
+        $initialOptions = $crawler->filter('#general_info_form_regulationOrderTemplateUuid option')->extract(['_text', 'value']);
+        $this->assertSame(['Sélectionner un modèle d\'arrêté', ''], $initialOptions[0]);
+
+        // Soumission en erreur (intitulé vide), sans modèle sélectionné
+        $crawler = $client->submit($crawler->selectButton('Continuer')->form());
+        $this->assertResponseStatusCodeSame(422);
+
+        // Le champ garde son libellé, ses choix et son caractère facultatif : il ne bloque pas une nouvelle soumission
+        $select = $crawler->filter('#general_info_form_regulationOrderTemplateUuid');
+        $this->assertNull($select->attr('required'));
+        $this->assertStringStartsWith('Modèle de l\'arrêté', $crawler->filter('label[for="general_info_form_regulationOrderTemplateUuid"]')->text());
+        $this->assertSame($initialOptions, $select->filter('option')->extract(['_text', 'value']));
     }
 
     public function testAddWithAnAlreadyExistingIdentifier(): void

@@ -57,6 +57,7 @@ final class SaveGeneralInfoController extends AbstractRegulationController
 
         $command = SaveRegulationGeneralInfoCommand::create($regulationOrderRecord);
         $initialCategory = $command->category;
+        $wasZfe = $regulationOrderRecord->getRegulationOrder()->isZfe();
 
         $form = $this->formFactory->create(
             type: GeneralInfoFormType::class,
@@ -81,9 +82,11 @@ final class SaveGeneralInfoController extends AbstractRegulationController
 
             $generalInfo = $this->queryBus->handle(new GetGeneralInfoQuery($uuid));
             // La catégorie (permanent/temporaire) conditionne le titre de la page
-            // et les champs de période des formulaires de mesure : ces blocs sont
-            // re-rendus par le stream quand elle change.
-            $categoryChanged = $command->category !== $initialCategory;
+            // et les champs de période des formulaires de mesure ; l'objet ZFE restreint
+            // les choix de ces formulaires : les blocs de mesure sont re-rendus par le
+            // stream quand l'un ou l'autre change.
+            $measureFormsOutdated = $command->category !== $initialCategory
+                || $regulationOrderRecord->getRegulationOrder()->isZfe() !== $wasZfe;
             $request->setRequestFormat(TurboBundle::STREAM_FORMAT);
 
             return new Response(
@@ -93,8 +96,8 @@ final class SaveGeneralInfoController extends AbstractRegulationController
                         'generalInfo' => $generalInfo,
                         'canEdit' => $generalInfo->isSourceDialog(),
                         'regulationOrderRecord' => $regulationOrderRecord,
-                        'categoryChanged' => $categoryChanged,
-                        'measures' => $categoryChanged ? $this->queryBus->handle(new GetMeasuresQuery($uuid)) : [],
+                        'measureFormsOutdated' => $measureFormsOutdated,
+                        'measures' => $measureFormsOutdated ? $this->queryBus->handle(new GetMeasuresQuery($uuid)) : [],
                         'canDelete' => $this->canDeleteMeasures->isSatisfiedBy($regulationOrderRecord),
                     ],
                 ),

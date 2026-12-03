@@ -627,6 +627,14 @@
                 <source>regulation.subject.winterMaintenance</source>
                 <target>Viabilité hivernale</target>
             </trans-unit>
+            <trans-unit id="regulation.subject.zfe">
+                <source>regulation.subject.zfe</source>
+                <target>Zone à faibles émissions (ZFE)</target>
+            </trans-unit>
+            <trans-unit id="regulation.subject.permanentRegulation">
+                <source>regulation.subject.permanentRegulation</source>
+                <target>Réglementation permanente</target>
+            </trans-unit>
             <trans-unit id="regulation.subject.other">
                 <source>regulation.subject.other</source>
                 <target>Autre</target>
@@ -718,6 +726,14 @@
             <trans-unit id="regulation.general_info.category">
                 <source>regulation.general_info.category</source>
                 <target>Nature de l'arrêté</target>
+            </trans-unit>
+            <trans-unit id="regulation.general_info.category.temporaryRegulation">
+                <source>regulation.general_info.category.temporaryRegulation</source>
+                <target>Temporaire</target>
+            </trans-unit>
+            <trans-unit id="regulation.general_info.category.permanentRegulation">
+                <source>regulation.general_info.category.permanentRegulation</source>
+                <target>Permanent</target>
             </trans-unit>
             <trans-unit id="regulation.general_info.subject">
                 <source>regulation.general_info.subject</source>
@@ -2451,7 +2467,7 @@
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.type.critair0">
                 <source>regulation.vehicle_set.type.critair0</source>
-                <target>Crit'Air 0 / VE</target>
+                <target>Crit'Air 0 / Véhicule électrique</target>
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.type.critair1">
                 <source>regulation.vehicle_set.type.critair1</source>

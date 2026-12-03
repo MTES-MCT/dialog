@@ -23,7 +23,7 @@ final class LocationFormType extends AbstractType
             ->add(
                 'roadType',
                 ChoiceType::class,
-                options: $this->getRoadTypeOptions(),
+                options: $this->getRoadTypeOptions(isZfe: $options['isZfe']),
             )
             ->add(RoadTypeEnum::DEPARTMENTAL_ROAD->value, NumberedRoadFormType::class, [
                 'roadType' => RoadTypeEnum::DEPARTMENTAL_ROAD->value,
@@ -71,6 +71,7 @@ final class LocationFormType extends AbstractType
                     ChoiceType::class,
                     options: $this->getRoadTypeOptions(
                         includeRawGeoJSONOption: true,
+                        isZfe: $options['isZfe'],
                     ),
                 );
             }
@@ -86,12 +87,15 @@ final class LocationFormType extends AbstractType
         });
     }
 
-    private function getRoadTypeOptions(bool $includeRawGeoJSONOption = false): array
+    private function getRoadTypeOptions(bool $includeRawGeoJSONOption = false, bool $isZfe = false): array
     {
         $choices = [];
         $choiceAttr = [];
 
-        foreach (RoadTypeEnum::cases() as $case) {
+        // Une ZFE couvre un périmètre : seules la ville entière et la zone sont proposées
+        $cases = $isZfe ? RoadTypeEnum::zfeCases() : RoadTypeEnum::cases();
+
+        foreach ($cases as $case) {
             $label = \sprintf('regulation.location.road.type.%s', $case->value);
 
             if ($case->value === RoadTypeEnum::RAW_GEOJSON->value && !$includeRawGeoJSONOption) {
@@ -127,8 +131,10 @@ final class LocationFormType extends AbstractType
             'storage_areas' => [],
             'permissions' => [],
             'organization' => null,
+            'isZfe' => false,
             'data_class' => SaveLocationCommand::class,
         ]);
+        $resolver->setAllowedTypes('isZfe', 'boolean');
         $resolver->setAllowedTypes('administrators', 'array');
         $resolver->setAllowedTypes('storage_areas', 'array');
         $resolver->setAllowedTypes('permissions', 'array');
