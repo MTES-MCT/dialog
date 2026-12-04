@@ -84,6 +84,7 @@ final class AddMeasureController extends AbstractRegulationController
             'administrators' => $administrators,
             'storage_areas' => $storageAreas,
             'isPermanent' => $regulationOrder->isPermanent(),
+            'isZfe' => $regulationOrder->isZfe(),
             'permissions' => $command->permissions,
             'organization' => $organization,
         ]);

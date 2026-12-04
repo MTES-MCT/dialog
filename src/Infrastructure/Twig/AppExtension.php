@@ -7,6 +7,7 @@ namespace App\Infrastructure\Twig;
 use App\Application\Regulation\View\VehicleSetView;
 use App\Application\StringUtilsInterface;
 use Symfony\Component\Form\FormError;
+use Symfony\Component\Validator\ConstraintViolation;
 
 class AppExtension extends \Twig\Extension\AbstractExtension
 {
@@ -135,7 +136,15 @@ class AppExtension extends \Twig\Extension\AbstractExtension
 
     public function isFieldsetError(FormError $error, string $fieldset): bool
     {
-        $payload = $error->getCause()->getConstraint()->payload;
+        $cause = $error->getCause();
+
+        // Une erreur sans contrainte (choix invalide ajouté par le formulaire, par exemple)
+        // ne cible aucun sous-ensemble de champs
+        if (!$cause instanceof ConstraintViolation) {
+            return false;
+        }
+
+        $payload = $cause->getConstraint()?->payload;
 
         return $payload && \array_key_exists('fieldset', $payload) && $payload['fieldset'] === $fieldset;
     }

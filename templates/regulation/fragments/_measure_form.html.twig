@@ -1535,7 +1535,7 @@
                             }) }}
                         </div>
 
-                        {% include 'regulation/_vehicle_set_form.html.twig' with { form: form.vehicleSet, index: 0 } only %}
+                        {% include 'regulation/_vehicle_set_form.html.twig' with { form: form.vehicleSet, index: 0, isZfe: regulationOrderRecord.regulationOrder.isZfe } only %}
                     </div>
                 </div>
 

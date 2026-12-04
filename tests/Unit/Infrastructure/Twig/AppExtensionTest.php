@@ -11,6 +11,7 @@ use App\Infrastructure\Adapter\StringUtils;
 use App\Infrastructure\Twig\AppExtension;
 use App\Tests\TimezoneHelper;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Form\Exception\TransformationFailedException;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Validator\Constraints\Expression;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -246,6 +247,15 @@ class AppExtensionTest extends TestCase
         $constraint->payload = $payload;
 
         $this->assertSame($expected, $this->extension->isFieldsetError($error, 'example'));
+    }
+
+    public function testIsFieldsetErrorWithoutConstraint(): void
+    {
+        // Choix invalide : l'erreur est ajoutée par le formulaire, sans violation de contrainte
+        $error = new FormError('Le choix sélectionné est invalide.', cause: new TransformationFailedException());
+
+        $this->assertFalse($this->extension->isFieldsetError($error, 'example'));
+        $this->assertFalse($this->extension->isFieldsetError(new FormError('Erreur'), 'example'));
     }
 
     public function testCapFirst(): void

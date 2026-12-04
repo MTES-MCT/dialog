@@ -33,6 +33,28 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertSame('Cette valeur ne doit pas être vide. Cette valeur doit être l\'un des choix proposés.', $crawler->filter('#' . $formName . '_type_error')->text());
     }
 
+    public function testExistingCritairMeasureOutsideZfeStaysEditable(): void
+    {
+        $client = $this->login();
+        $formName = 'measure_form_' . MeasureFixture::UUID_COMPLEX_VEHICLES;
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_COMPLEX_VEHICLES . '/measure/' . MeasureFixture::UUID_COMPLEX_VEHICLES . '/form');
+        $this->assertResponseStatusCodeSame(200);
+
+        // L'arrêté n'est pas une ZFE, mais sa mesure porte déjà des catégories Crit'Air :
+        // le choix reste proposé et coché pour ne pas les perdre à la modification.
+        $critair = $crawler->filter('input[name="' . $formName . '[vehicleSet][restrictedTypes][]"][value="critair"]');
+        $this->assertCount(1, $critair);
+        $this->assertSame('checked', $critair->attr('checked'));
+
+        // À la soumission, le choix Crit'Air est toujours accepté. (La réponse est une 422 pour
+        // une raison étrangère : une localisation de cette fixture sort du périmètre de l'organisation.)
+        $form = $crawler->selectButton('Valider')->form();
+        $crawler = $client->submit($form);
+        $this->assertCount(0, $crawler->filter('#' . $formName . '_vehicleSet_restrictedTypes_error'));
+        $critair = $crawler->filter('input[name="' . $formName . '[vehicleSet][restrictedTypes][]"][value="critair"]');
+        $this->assertSame('checked', $critair->attr('checked'));
+    }
+
     public function testWithNegativeMaxSpeed(): void
     {
         $client = $this->login();

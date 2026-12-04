@@ -5,15 +5,157 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Infrastructure\Controller\Regulation\Fragments;
 
 use App\Domain\Regulation\Enum\DirectionEnum;
+use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\MeasureFixture;
+use App\Infrastructure\Persistence\Doctrine\Fixtures\OrganizationFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\StorageAreaFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 final class AddMeasureControllerTest extends AbstractWebTestCase
 {
+    /**
+     * Crée un arrêté ZFE (aucune fixture n'en contient) et retourne l'UUID de son enregistrement.
+     */
+    private function createZfeRegulation(KernelBrowser $client): string
+    {
+        $crawler = $client->request('GET', '/regulations/add');
+        $form = $crawler->selectButton('Continuer')->form();
+        $form['general_info_form[identifier]'] = 'ZFE/2023';
+        $form['general_info_form[organization]'] = OrganizationFixture::SEINE_SAINT_DENIS_ID;
+        $form['general_info_form[title]'] = 'Zone à faibles émissions';
+        $form['general_info_form[subject]'] = RegulationSubjectEnum::ZFE->value;
+        $form['general_info_form[category]'] = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
+        $client->submit($form);
+        $this->assertResponseStatusCodeSame(303);
+
+        // Redirection vers /regulations/{uuid}
+        return basename((string) $client->getResponse()->headers->get('Location'));
+    }
+
+    /**
+     * @return array<string, mixed> valeurs d'une mesure ZFE valide : circulation interdite aux
+     *                              Crit'Air 4 et 5 sur une ville entière
+     */
+    private function zfeMeasureValues(array $values): array
+    {
+        $values['measure_form']['type'] = 'noEntry';
+        $values['measure_form']['vehicleSet']['restrictedTypes'] = ['critair'];
+        $values['measure_form']['vehicleSet']['critairTypes'] = ['critair4', 'critair5'];
+        $values['measure_form']['periods'][0]['recurrenceType'] = 'everyDay';
+        $values['measure_form']['periods'][0]['startDate'] = '2023-10-30';
+        $values['measure_form']['periods'][0]['startTime']['hour'] = '0';
+        $values['measure_form']['periods'][0]['startTime']['minute'] = '0';
+        $values['measure_form']['periods'][0]['endDate'] = '2023-10-31';
+        $values['measure_form']['periods'][0]['endTime']['hour'] = '23';
+        $values['measure_form']['periods'][0]['endTime']['minute'] = '59';
+        $values['measure_form']['locations'][0]['roadType'] = 'wholeCity';
+        $values['measure_form']['locations'][0]['wholeCity']['roadType'] = 'wholeCity';
+        $values['measure_form']['locations'][0]['wholeCity']['cityCode'] = '93070';
+        $values['measure_form']['locations'][0]['wholeCity']['cityLabel'] = 'Saint-Ouen-sur-Seine';
+
+        return $values;
+    }
+
+    public function testZfeFormOnlyOffersZfeChoices(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->assertSame(
+            ['', 'noEntry', 'parkingProhibited'],
+            $crawler->filter('select[name="measure_form[type]"] > option')->extract(['value']),
+        );
+        $this->assertSame(
+            ['', 'wholeCity', 'zone'],
+            $crawler->filter('select[name="measure_form[locations][0][roadType]"] > option')->extract(['value']),
+        );
+        $this->assertContains(
+            'critair',
+            $crawler->filter('input[name="measure_form[vehicleSet][restrictedTypes][]"]')->extract(['value']),
+        );
+
+        // Pas de choix « tous les véhicules » : une ZFE vise toujours certains véhicules
+        $allVehicles = $crawler->filter('input[name="measure_form[vehicleSet][allVehicles]"]');
+        $this->assertSame([['hidden', 'no']], $allVehicles->extract(['type', 'value']));
+    }
+
+    public function testAddZfeMeasure(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $form = $crawler->selectButton('Valider')->form();
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $this->zfeMeasureValues($form->getPhpValues()), $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(200);
+        $streams = $crawler->filter('turbo-stream')->extract(['action', 'target']);
+        $this->assertContains(['append', 'measure_list'], $streams);
+    }
+
+    public function testZfeMeasureRefusesAllVehicles(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $form = $crawler->selectButton('Valider')->form();
+
+        $values = $this->zfeMeasureValues($form->getPhpValues());
+        $values['measure_form']['vehicleSet']['allVehicles'] = 'yes';
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertSame('Un arrêté ZFE doit préciser les véhicules concernés.', $crawler->filter('#measure_form_vehicleSet_allVehicles_error')->text());
+    }
+
+    public function testZfeMeasureRefusesOtherTypesAndRoads(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $form = $crawler->selectButton('Valider')->form();
+
+        $values = $this->zfeMeasureValues($form->getPhpValues());
+        $values['measure_form']['type'] = 'speedLimitation';
+        $values['measure_form']['maxSpeed'] = '30';
+        $values['measure_form']['locations'][0]['roadType'] = 'lane';
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertSame('Le choix sélectionné est invalide.', $crawler->filter('#measure_form_type_error')->text());
+        $this->assertSame('Le choix sélectionné est invalide.', $crawler->filter('#measure_form_locations_0_roadType_error')->text());
+    }
+
+    public function testCritairIsNotOfferedOutsideZfe(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_TYPICAL . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->assertSame(
+            ['heavyGoodsVehicle', 'dimensions', 'hazardousMaterials', 'other'],
+            $crawler->filter('input[name="measure_form[vehicleSet][restrictedTypes][]"]')->extract(['value']),
+        );
+
+        $form = $crawler->selectButton('Valider')->form();
+        $values = $form->getPhpValues();
+        $values['measure_form']['type'] = 'noEntry';
+        $values['measure_form']['vehicleSet']['allVehicles'] = 'no';
+        $values['measure_form']['vehicleSet']['restrictedTypes'] = ['critair'];
+        $values['measure_form']['vehicleSet']['critairTypes'] = ['critair4'];
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Le choix sélectionné est invalide.', $crawler->filter('#measure_form_vehicleSet_restrictedTypes_error')->text());
+    }
+
     public function testInvalidBlank(): void
     {
         $client = $this->login();
@@ -1086,7 +1228,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
     public function testInvalidBlankCritairTypes(): void
     {
         $client = $this->login();
-        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_TYPICAL . '/measure/add');
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $this->createZfeRegulation($client) . '/measure/add');
         $this->assertResponseStatusCodeSame(200);
         $this->assertSecurityHeaders();
 
@@ -1132,7 +1274,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
     public function testInvalidCritairTypes(): void
     {
         $client = $this->login();
-        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_TYPICAL . '/measure/add');
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $this->createZfeRegulation($client) . '/measure/add');
         $this->assertResponseStatusCodeSame(200);
         $this->assertSecurityHeaders();
 

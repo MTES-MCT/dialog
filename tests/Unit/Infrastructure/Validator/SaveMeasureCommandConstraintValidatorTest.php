@@ -10,9 +10,12 @@ use App\Application\Regulation\Command\Location\SaveNumberedRoadCommand;
 use App\Application\Regulation\Command\Location\SaveRawGeoJSONCommand;
 use App\Application\Regulation\Command\Location\SaveWholeCityCommand;
 use App\Application\Regulation\Command\SaveMeasureCommand;
+use App\Application\Regulation\Command\VehicleSet\SaveVehicleSetCommand;
 use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
+use App\Domain\Regulation\Enum\VehicleTypeEnum;
+use App\Domain\Regulation\RegulationOrder;
 use App\Infrastructure\Validator\SaveMeasureCommandConstraint;
 use App\Infrastructure\Validator\SaveMeasureCommandConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
@@ -135,6 +138,110 @@ final class SaveMeasureCommandConstraintValidatorTest extends ConstraintValidato
             ),
             new SaveMeasureCommandConstraint(),
         );
+
+        $this->assertNoViolation();
+    }
+
+    private function zfeMeasure(string $type, ?SaveVehicleSetCommand $vehicleSet, string ...$roadTypes): SaveMeasureCommand
+    {
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder->method('isZfe')->willReturn(true);
+
+        $command = new SaveMeasureCommand($regulationOrder);
+        $command->type = $type;
+        $command->vehicleSet = $vehicleSet;
+
+        foreach ($roadTypes as $roadType) {
+            $location = new SaveLocationCommand();
+            $location->roadType = $roadType;
+            $command->locations[] = $location;
+        }
+
+        return $command;
+    }
+
+    private function vehicleSet(?bool $allVehicles, array $restrictedTypes = []): SaveVehicleSetCommand
+    {
+        $vehicleSet = new SaveVehicleSetCommand();
+        $vehicleSet->allVehicles = $allVehicles;
+        $vehicleSet->restrictedTypes = $restrictedTypes;
+
+        return $vehicleSet;
+    }
+
+    public function testZfeMeasureIsValid(): void
+    {
+        foreach (MeasureTypeEnum::zfeCases() as $type) {
+            $this->validator->validate(
+                $this->zfeMeasure(
+                    $type->value,
+                    $this->vehicleSet(false, [VehicleTypeEnum::CRITAIR->value]),
+                    RoadTypeEnum::WHOLE_CITY->value,
+                    RoadTypeEnum::ZONE->value,
+                ),
+                new SaveMeasureCommandConstraint(),
+            );
+        }
+
+        // L'API peut omettre allVehicles : des types restreints suffisent
+        $this->validator->validate(
+            $this->zfeMeasure(
+                MeasureTypeEnum::NO_ENTRY->value,
+                $this->vehicleSet(null, [VehicleTypeEnum::CRITAIR->value]),
+                RoadTypeEnum::ZONE->value,
+            ),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->assertNoViolation();
+    }
+
+    public function testZfeRefusesOtherTypesAllVehiclesAndRoads(): void
+    {
+        $this->validator->validate(
+            $this->zfeMeasure(
+                MeasureTypeEnum::SPEED_LIMITATION->value,
+                $this->vehicleSet(true),
+                RoadTypeEnum::LANE->value,
+                RoadTypeEnum::WHOLE_CITY->value,
+                RoadTypeEnum::DEPARTMENTAL_ROAD->value,
+            ),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->buildViolation('measure.error.zfe_type')->atPath('property.path.type')
+            ->buildNextViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
+            ->buildNextViolation('measure.locations.error.zfe_road_type')->atPath('property.path.locations[0].roadType')
+            ->buildNextViolation('measure.locations.error.zfe_road_type')->atPath('property.path.locations[2].roadType')
+            ->assertRaised();
+    }
+
+    public function testZfeRequiresTargetedVehicles(): void
+    {
+        // Ni « certains véhicules » ni type restreint : la mesure viserait tous les véhicules
+        foreach ([null, $this->vehicleSet(null), $this->vehicleSet(true, [VehicleTypeEnum::CRITAIR->value])] as $vehicleSet) {
+            $this->validator->validate(
+                $this->zfeMeasure(MeasureTypeEnum::NO_ENTRY->value, $vehicleSet, RoadTypeEnum::ZONE->value),
+                new SaveMeasureCommandConstraint(),
+            );
+        }
+
+        $this->buildViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
+            ->buildNextViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
+            ->buildNextViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
+            ->assertRaised();
+    }
+
+    public function testZfeRulesOnlyApplyToZfeRegulations(): void
+    {
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder->method('isZfe')->willReturn(false);
+
+        $command = $this->measure(MeasureTypeEnum::SPEED_LIMITATION->value, $this->namedStreet(DirectionEnum::BOTH->value));
+        $command->regulationOrder = $regulationOrder;
+        $command->vehicleSet = $this->vehicleSet(true);
+
+        $this->validator->validate($command, new SaveMeasureCommandConstraint());
 
         $this->assertNoViolation();
     }

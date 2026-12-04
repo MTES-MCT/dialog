@@ -70,6 +70,22 @@
                 <source>regulation.general_info.error.identifier</source>
                 <target>Un arrêté avec l'identifiant "%identifier%" existe déjà. Veuillez saisir un autre identifiant.</target>
             </trans-unit>
+            <trans-unit id="regulation.general_info.error.zfe_must_be_temporary">
+                <source>regulation.general_info.error.zfe_must_be_temporary</source>
+                <target>Les arrêtés ZFE sont obligatoirement temporaires.</target>
+            </trans-unit>
+            <trans-unit id="measure.error.zfe_type">
+                <source>measure.error.zfe_type</source>
+                <target>Un arrêté ZFE ne peut porter que sur une circulation interdite ou un stationnement interdit.</target>
+            </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_all_vehicles">
+                <source>measure.vehicle_set.error.zfe_all_vehicles</source>
+                <target>Un arrêté ZFE doit préciser les véhicules concernés.</target>
+            </trans-unit>
+            <trans-unit id="measure.locations.error.zfe_road_type">
+                <source>measure.locations.error.zfe_road_type</source>
+                <target>Un arrêté ZFE s'applique à une ville entière ou à une zone.</target>
+            </trans-unit>
             <trans-unit id="measure.periods.error.not_blank">
                 <source>measure.periods.error.not_blank</source>
                 <target>Veuillez définir au moins une période d'application.</target>
