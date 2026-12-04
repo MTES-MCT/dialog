@@ -108,6 +108,51 @@ final class SearchRegulationsControllerTest extends AbstractWebTestCase
         $this->assertSame(0, $data['metadata']['totalItems']);
     }
 
+    public function testSearchFilterByCollectivity(): void
+    {
+        foreach ([['commune', '93070'], ['departement', '93'], ['region', '11']] as [$type, $code]) {
+            [$status, $data] = $this->search(['status' => 'all', 'collectivityType' => $type, 'collectivityCode' => $code]);
+
+            $this->assertSame(200, $status, $type);
+            $identifiers = array_column($data['regulations'], 'identifier');
+            $this->assertContains('FO2/2023', $identifiers, $type);
+            $this->assertContains('F/CIFS/2023', $identifiers, $type);
+            $this->assertNotContains('117374#24-A-0473', $identifiers, $type);
+        }
+    }
+
+    public function testSearchFilterByCollectivityCombinedWithOtherFilters(): void
+    {
+        [$status, $data] = $this->search(['status' => 'expired', 'collectivityType' => 'departement', 'collectivityCode' => '93']);
+
+        $this->assertSame(200, $status);
+        $identifiers = array_column($data['regulations'], 'identifier');
+        $this->assertContains('FO2/2023', $identifiers);
+        $this->assertNotContains('F/CIFS/2023', $identifiers);
+    }
+
+    public static function provideInvalidCollectivity(): array
+    {
+        return [
+            'missing type' => [['collectivityCode' => '93'], 'Invalid "collectivityType" parameter'],
+            'unknown type' => [['collectivityType' => 'canton', 'collectivityCode' => '93'], 'Invalid "collectivityType" parameter'],
+            'missing code' => [['collectivityType' => 'departement'], 'Invalid "collectivityCode" parameter'],
+            'malformed code' => [['collectivityType' => 'departement', 'collectivityCode' => '930'], 'Invalid "collectivityCode" parameter'],
+            'unknown collectivity' => [['collectivityType' => 'departement', 'collectivityCode' => '75'], 'Unknown collectivity'],
+        ];
+    }
+
+    /**
+     * @dataProvider provideInvalidCollectivity
+     */
+    public function testSearchInvalidCollectivityReturns400(array $params, string $error): void
+    {
+        [$status, $data] = $this->search(['status' => 'all'] + $params);
+
+        $this->assertSame(400, $status);
+        $this->assertSame($error, $data['error']);
+    }
+
     public function testSearchStatusExpired(): void
     {
         // À la date de test (2023-06-09), seul FO2/2023 (mars 2023) est expiré.

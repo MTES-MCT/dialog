@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+  <entity
+    name="App\Domain\Country\France\Collectivity"
+    table="fr_collectivity">
+    <indexes>
+      <index name="idx_fr_collectivity_geometry" columns="geometry" flags="GIST" />
+    </indexes>
+    <id name="type" type="string" column="type" length="12" />
+    <id name="code" type="string" column="code" length="9" />
+    <field name="name" type="string" column="name" nullable="false" length="255" />
+    <field name="geometry" type="geojson_geometry" column="geometry" nullable="false">
+      <options>
+        <option name="geometry_type">GEOMETRY</option>
+        <option name="srid">4326</option>
+      </options>
+    </field>
+  </entity>
+</doctrine-mapping>

@@ -863,6 +863,7 @@ Les mêmes filtres que l'API JSON de recherche (`GET /api/regulations/json`) son
 
 - `status` (`current` | `expired` | `upcoming` | `all`, défaut `all`): statut de vigueur.
 - `inseeCode` (string): code INSEE exact d'une commune.
+- `collectivityType` (`commune` | `departement` | `epci` | `region`) et `collectivityCode` (string): collectivité du [COG](https://www.insee.fr/fr/information/2560452) (code INSEE de la commune, code du département, SIREN de l'EPCI ou code de la région). Ne retient que les arrêtés dont au moins une emprise intersecte le contour de la collectivité. Les deux paramètres sont requis ensemble ; une collectivité invalide ou inconnue renvoie une erreur 400.
 - `dateStart` / `dateEnd` (date ISO 8601): plage de dates de vigueur.
 - `category` (`permanentRegulation` | `temporaryRegulation`): nature de l'arrêté.
 - `measureType` (string): type de restriction.
@@ -876,6 +877,9 @@ curl -X GET 'https://dialog.beta.gouv.fr/api/regulations/csv' -o restrictions.cs
 
 # Uniquement les arrêtés en vigueur d'une commune
 curl -X GET 'https://dialog.beta.gouv.fr/api/regulations/csv?status=current&inseeCode=75056' -o restrictions.csv
+
+# Uniquement les arrêtés en vigueur d'un département
+curl -X GET 'https://dialog.beta.gouv.fr/api/regulations/csv?status=current&collectivityType=departement&collectivityCode=93' -o restrictions.csv
 ```
 
 ### Export CIFS (Waze)

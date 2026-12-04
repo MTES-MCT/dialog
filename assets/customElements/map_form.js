@@ -57,7 +57,8 @@ customElements.define('d-map-form', class extends HTMLElement {
         // as MapLibre tile workers cannot resolve relative URLs.
         const action = this.#form.getAttribute('action') || this.#form.action;
         const absoluteAction = action.startsWith('http') ? action : window.location.origin + action;
-        const url = absoluteAction + '?' + searchParams.toString();
+        // The action may already carry query parameters (e.g. the collectivity filter).
+        const url = absoluteAction + (absoluteAction.includes('?') ? '&' : '?') + searchParams.toString();
 
         this.#map.setAttribute(this.#urlAttribute, url);
 
