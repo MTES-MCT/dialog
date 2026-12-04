@@ -86,6 +86,10 @@
                 <source>measure.vehicle_set.error.zfe_restricted_types</source>
                 <target>Un arrêté ZFE ne peut viser que des catégories Crit'Air et des catégories de véhicules.</target>
             </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_exempted_types">
+                <source>measure.vehicle_set.error.zfe_exempted_types</source>
+                <target>Un arrêté ZFE n'admet que les dérogations prévues pour les ZFE. Décrivez les autres dans « Autres ».</target>
+            </trans-unit>
             <trans-unit id="measure.locations.error.zfe_road_type">
                 <source>measure.locations.error.zfe_road_type</source>
                 <target>Un arrêté ZFE s'applique à une ville entière ou à une zone.</target>

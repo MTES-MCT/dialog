@@ -468,6 +468,8 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
                 'allVehicles' => false,
                 'restrictedTypes' => ['critair', 'passengerCar', 'lightCommercialVehicle', 'bus', 'motorcycle'],
                 'critairTypes' => ['critair4', 'critair5'],
+                'exemptedTypes' => ['military', 'emergencyServices', 'lowEmissionPublicTransport', 'disabledWithPermit', 'zfePass', 'other'],
+                'otherExemptedTypeText' => 'Véhicules de collection',
             ],
         ]);
         $payload['websiteUrl'] = 'https://www.exemple.fr/zfe';
@@ -488,6 +490,31 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertSame(
             ['passengerCar', 'lightCommercialVehicle', 'bus', 'motorcycle', 'critair4', 'critair5'],
             array_column($data['measures'][0]['vehicleSet']['restrictedTypes'], 'name'),
+        );
+        $this->assertSame(
+            ['military', 'emergencyServices', 'lowEmissionPublicTransport', 'disabledWithPermit', 'zfePass', 'Véhicules de collection'],
+            array_column($data['measures'][0]['vehicleSet']['exemptedTypes'], 'name'),
+        );
+    }
+
+    public function testAddZfeRegulationRefusesOtherExemptions(): void
+    {
+        $client = static::createClient();
+
+        $this->postRegulation($client, $this->zfePayload('ZFE-2025-005', [
+            'vehicleSet' => [
+                'allVehicles' => false,
+                'restrictedTypes' => ['critair'],
+                'critairTypes' => ['critair5'],
+                'exemptedTypes' => ['military', 'taxi', 'bicycle'],
+            ],
+        ]));
+        $this->assertResponseStatusCodeSame(422);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertSame(
+            ['vehicleSet.exemptedTypes' => 'Un arrêté ZFE n\'admet que les dérogations prévues pour les ZFE. Décrivez les autres dans « Autres ».'],
+            array_column($data['violations'], 'title', 'propertyPath'),
         );
     }
 

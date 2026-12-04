@@ -2492,6 +2492,30 @@
                 <source>regulation.vehicle_set.type.motorcycle</source>
                 <target>2, 3, 4 roues à moteur</target>
             </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.emergencyServices.zfe">
+                <source>regulation.vehicle_set.type.emergencyServices.zfe</source>
+                <target>Véhicules d'intérêt général</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.military">
+                <source>regulation.vehicle_set.type.military</source>
+                <target>Véhicules du ministère de la Défense</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.lowEmissionPublicTransport">
+                <source>regulation.vehicle_set.type.lowEmissionPublicTransport</source>
+                <target>Transports en commun à faibles émissions</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.disabledWithPermit">
+                <source>regulation.vehicle_set.type.disabledWithPermit</source>
+                <target>Titulaires de la carte mobilité inclusion stationnement</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.disabledWithPermit.zfe">
+                <source>regulation.vehicle_set.type.disabledWithPermit.zfe</source>
+                <target>Carte mobilité inclusion stationnement</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.zfePass">
+                <source>regulation.vehicle_set.type.zfePass</source>
+                <target>Pass ZFE</target>
+            </trans-unit>
             <trans-unit id="regulation.vehicle_set.zfe_categories">
                 <source>regulation.vehicle_set.zfe_categories</source>
                 <target>Catégories de véhicules</target>
