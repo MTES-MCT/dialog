@@ -40,6 +40,7 @@ final class GetRegulationOrdersForCsvExportQueryHandler
         $uuids = $this->regulationOrderRecordRepository->findUuidsForApi(
             vigueurStatus: $query->vigueurStatus,
             inseeCode: $query->inseeCode,
+            collectivity: $query->collectivity,
             dateStart: $query->dateStart,
             dateEnd: $query->dateEnd,
             category: $query->category,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Regulation\Query;
 
 use App\Application\QueryInterface;
+use App\Domain\Country\France\CollectivityIdentifier;
 
 /**
  * Requête d'export CSV de la base nationale des restrictions.
@@ -24,6 +25,7 @@ final readonly class GetRegulationOrdersForCsvExportQuery implements QueryInterf
     public function __construct(
         public string $vigueurStatus = GetRegulationOrdersForApiQuery::STATUS_ALL,
         public ?string $inseeCode = null,
+        public ?CollectivityIdentifier $collectivity = null,
         public ?\DateTimeInterface $dateStart = null,
         public ?\DateTimeInterface $dateEnd = null,
         public ?string $category = null,

@@ -73,7 +73,11 @@
                 </div>
 
                 <div id="map-share-tab-embed-panel" class="fr-tabs__panel" role="tabpanel" aria-labelledby="map-share-tab-embed" tabindex="0" data-share-panel="embed">
-                    {% if cityCode %}
+                    {% if collectivity %}
+                        {# Une collectivité dans l'URL filtre la carte et la centre sur celle-ci, avant toute
+                           organisation (cf. MapController) : le choix d'une organisation n'est pas proposé. #}
+                        <p class="fr-text--sm">{{ 'map.share.embed.description.collectivity'|trans({'%name%': collectivityName, '%type%': ('map.share.embed.collectivity_type.' ~ collectivity.type.value)|trans, '%code%': collectivity.code}) }}</p>
+                    {% elseif cityCode %}
                         {# Un code INSEE dans l'URL centre la carte sur la commune, avant toute organisation
                            (cf. MapController) : le choix d'une organisation n'est pas proposé. #}
                         <p class="fr-text--sm">{{ 'map.share.embed.description.city'|trans({'%code%': cityCode}) }}</p>
@@ -82,7 +86,7 @@
                     {% endif %}
                     <div class='d-map-share__input-row'>
                         <div class='d-map-share__embed-options'>
-                            {% if not cityCode %}
+                            {% if not cityCode and not collectivity %}
                                 <div class="fr-select-group">
                                     <label class="fr-label" for="map-share-org-select">
                                         {{ 'map.share.embed.organization.label'|trans }}

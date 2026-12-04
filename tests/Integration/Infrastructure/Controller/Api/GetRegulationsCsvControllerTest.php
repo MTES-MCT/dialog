@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Controller\Api;
 
+use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
@@ -67,6 +68,23 @@ final class GetRegulationsCsvControllerTest extends AbstractWebTestCase
         $this->assertSame('text/csv; charset=UTF-8', $contentType);
         $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
         $this->assertStringContainsString('arrete_uuid;arrete_titre;arrete_categorie', $content);
+    }
+
+    public function testExportFilteredByCollectivity(): void
+    {
+        [$status, $content] = $this->export(['collectivityType' => 'commune', 'collectivityCode' => '93070']);
+
+        $this->assertSame(200, $status);
+        $this->assertStringContainsString(RegulationOrderRecordFixture::UUID_PUBLISHED, $content);
+        $this->assertStringContainsString(RegulationOrderRecordFixture::UUID_CIFS, $content);
+        $this->assertStringNotContainsString(RegulationOrderRecordFixture::UUID_LITTERALIS, $content);
+    }
+
+    public function testExportRejectsUnknownCollectivity(): void
+    {
+        [$status] = $this->export(['collectivityType' => 'region', 'collectivityCode' => '84']);
+
+        $this->assertSame(400, $status);
     }
 
     public function testExportExcludingHeavyGoodsVehicle(): void

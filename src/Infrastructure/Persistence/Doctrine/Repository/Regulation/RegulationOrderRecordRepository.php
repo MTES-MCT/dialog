@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository\Regulation;
 use App\Application\DateUtilsInterface;
 use App\Application\Regulation\Query\GetRegulationOrdersForApiQuery;
 use App\Application\Regulation\View\GeneralInfoView;
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Organization\Enum\OrganizationCodeTypeEnum;
 use App\Domain\Regulation\DTO\RegulationListFiltersDTO;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
@@ -516,12 +517,23 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
     public function findUuidsForApi(
         string $vigueurStatus,
         ?string $inseeCode,
+        ?CollectivityIdentifier $collectivity,
         ?\DateTimeInterface $dateStart,
         ?\DateTimeInterface $dateEnd,
         ?string $category,
         ?string $measureType,
         \DateTimeInterface $now,
     ): array {
+        $collectivityUuids = null;
+
+        if ($collectivity !== null) {
+            $collectivityUuids = $this->findPublishedUuidsIntersectingCollectivity($collectivity);
+
+            if ($collectivityUuids === []) {
+                return [];
+            }
+        }
+
         $overallStartDateExpr = static fn (int $n): string => \sprintf('(%s)', str_replace('%%n', (string) $n, self::OVERALL_START_DATE_QUERY_TEMPLATE));
         $overallEndDateExpr = static fn (int $n): string => \sprintf('(%s)', str_replace('%%n', (string) $n, self::OVERALL_END_DATE_QUERY_TEMPLATE));
 
@@ -560,6 +572,11 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
             $parameters['inseeCodeType'] = OrganizationCodeTypeEnum::INSEE->value;
         }
 
+        if ($collectivityUuids !== null) {
+            $qb->andWhere('roc.uuid IN (:collectivityUuids)');
+            $parameters['collectivityUuids'] = $collectivityUuids;
+        }
+
         if ($vigueurStatus === GetRegulationOrdersForApiQuery::STATUS_CURRENT) {
             $qb->andWhere(\sprintf('%s <= :now AND (ro.category = :permanentCategory OR %s >= :now)', $overallStartDateExpr(20), $overallEndDateExpr(21)));
             $parameters['permanentCategory'] = $permanentCategory;
@@ -590,6 +607,28 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
             ->getResult();
 
         return array_column($rows, 'uuid');
+    }
+
+    /**
+     * @return string[]
+     */
+    private function findPublishedUuidsIntersectingCollectivity(CollectivityIdentifier $collectivity): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT roc.uuid
+            FROM regulation_order_record AS roc
+            INNER JOIN measure AS m ON m.regulation_order_uuid = roc.regulation_order_uuid
+            INNER JOIN location AS l ON l.measure_uuid = m.uuid
+            INNER JOIN fr_collectivity AS c ON c.type = :collectivityType AND c.code = :collectivityCode
+            WHERE roc.status = :status
+            AND l.geometry IS NOT NULL
+            AND ST_Intersects(l.geometry, c.geometry)',
+            [
+                'collectivityType' => $collectivity->type->value,
+                'collectivityCode' => $collectivity->code,
+                'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            ],
+        );
     }
 
     public function iterateRegulationOrdersForApiByUuids(array $uuids): iterable
