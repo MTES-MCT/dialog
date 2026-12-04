@@ -120,6 +120,27 @@ final class DatexVehicleConditionViewTest extends TestCase
         }
     }
 
+    public function testZfeExemptions(): void
+    {
+        $military = new DatexVehicleConditionView(VehicleTypeEnum::MILITARY->value, isExempted: true);
+        $this->assertSame('military', $military->vehicleUsage);
+        $this->assertNull($military->type);
+
+        $disabled = new DatexVehicleConditionView(VehicleTypeEnum::DISABLED_WITH_PERMIT->value, isExempted: true);
+        $this->assertSame('disabledWithPermit', $disabled->driverCharacteristic);
+        $this->assertNull($disabled->type);
+
+        // Sans équivalent DATEX II : exposés en texte libre, comme le type « Autres »
+        $publicTransport = new DatexVehicleConditionView(VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT->value, isExempted: true);
+        $this->assertTrue($publicTransport->isOther);
+        $this->assertSame('Transports en commun à faibles émissions', $publicTransport->otherTypeText);
+        $this->assertNull($publicTransport->type);
+
+        $zfePass = new DatexVehicleConditionView(VehicleTypeEnum::ZFE_PASS->value, isExempted: true);
+        $this->assertTrue($zfePass->isOther);
+        $this->assertSame('Pass ZFE', $zfePass->otherTypeText);
+    }
+
     public function testCritair(): void
     {
         $view = new DatexVehicleConditionView(CritairEnum::CRITAIR_3->value);

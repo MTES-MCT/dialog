@@ -43,4 +43,29 @@ class VehicleSetTemplateTest extends KernelTestCase
             $text,
         );
     }
+
+    public function testRenderZfeExemptions(): void
+    {
+        self::bootKernel();
+        /** @var \Twig\Environment */
+        $twig = static::getContainer()->get(\Twig\Environment::class);
+
+        $text = $twig->render('regulation/_vehicle_set.html.twig', [
+            'vehicleSet' => VehicleSetView::fromEntity(
+                new VehicleSet(
+                    '065a50b7-4991-71cd-8000-0177fbebc108',
+                    measure: $this->createMock(Measure::class),
+                    restrictedTypes: [VehicleTypeEnum::CRITAIR->value, VehicleTypeEnum::PASSENGER_CAR->value],
+                    exemptedTypes: [VehicleTypeEnum::MILITARY->value, VehicleTypeEnum::DISABLED_WITH_PERMIT->value, VehicleTypeEnum::ZFE_PASS->value],
+                    critairTypes: ['critair5'],
+                ),
+            ),
+        ]);
+
+        // Les libellés passent en minuscules dans la phrase, sauf le sigle de « Pass ZFE »
+        $this->assertSame(
+            'pour les véhicules particuliers et Crit\'Air 5, sauf véhicules du ministère de la défense, titulaires de la carte mobilité inclusion stationnement et Pass ZFE',
+            $text,
+        );
+    }
 }

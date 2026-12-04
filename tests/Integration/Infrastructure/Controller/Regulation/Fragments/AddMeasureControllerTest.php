@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Infrastructure\Controller\Regulation\Fragments;
 
 use App\Domain\Regulation\Enum\DirectionEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\MeasureFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixture;
@@ -80,6 +81,24 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         );
         $this->assertCount(0, $crawler->filter('[name="measure_form[vehicleSet][heavyweightMaxWeight]"]'));
         $this->assertCount(0, $crawler->filter('[name="measure_form[vehicleSet][maxWidth]"]'));
+
+        // Dérogations propres aux ZFE, les dérogations nationales étant pré-cochées
+        $exemptedTypes = $crawler->filter('input[name="measure_form[vehicleSet][exemptedTypes][]"]');
+        $this->assertSame(
+            ['military', 'emergencyServices', 'lowEmissionPublicTransport', 'disabledWithPermit', 'zfePass', 'other'],
+            $exemptedTypes->extract(['value']),
+        );
+        $this->assertSame(
+            ['military', 'emergencyServices', 'lowEmissionPublicTransport', 'disabledWithPermit'],
+            $exemptedTypes->reduce(fn ($node) => $node->attr('checked') !== null)->extract(['value']),
+        );
+        $exemptionsFieldset = $crawler->filter('#measure_form_vehicleSet-exemptedTypes-legend')->closest('fieldset');
+        $this->assertSame(
+            ['Véhicules du ministère de la Défense', 'Véhicules d\'intérêt général', 'Transports en commun à faibles émissions', 'Carte mobilité inclusion stationnement', 'Pass ZFE', 'Autres'],
+            $exemptionsFieldset->filter('.fr-tag')->each(fn ($node) => $node->text()),
+        );
+        // Le bloc « Sauf... » est ouvert d'emblée
+        $this->assertNull($exemptionsFieldset->closest('[data-form-reveal-target="section"]')->attr('hidden'));
     }
 
     public function testAddZfeMeasure(): void
@@ -98,11 +117,74 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $streams = $crawler->filter('turbo-stream')->extract(['action', 'target']);
         $this->assertContains(['append', 'measure_list'], $streams);
 
-        // Un poids-lourd de ZFE est un véhicule de plus de 3,5 tonnes : le poids n'est pas demandé
+        // Un poids-lourd de ZFE est un véhicule de plus de 3,5 tonnes : le poids n'est pas demandé.
+        // Les dérogations nationales, pré-cochées, sont enregistrées avec la mesure.
         $this->assertStringContainsString(
-            'pour les véhicules de plus de 3,5 tonnes, véhicules particuliers, Engins de chantier, Crit\'Air 4 et Crit\'Air 5',
+            'pour les véhicules de plus de 3,5 tonnes, véhicules particuliers, Engins de chantier, Crit\'Air 4 et Crit\'Air 5,'
+            . ' sauf véhicules du ministère de la défense, véhicules d\'urgence, transports en commun à faibles émissions'
+            . ' et titulaires de la carte mobilité inclusion stationnement',
             $crawler->filter('turbo-stream[target="measure_list"]')->text(),
         );
+    }
+
+    public function testZfeMeasureExemptions(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $form = $crawler->selectButton('Valider')->form();
+
+        // Les dérogations des autres arrêtés ne sont pas proposées en ZFE
+        $values = $this->zfeMeasureValues($form->getPhpValues());
+        $values['measure_form']['vehicleSet']['exemptedTypes'] = ['zfePass', 'taxi'];
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('Le choix sélectionné est invalide.', $crawler->filter('#measure_form_vehicleSet_exemptedTypes_error')->text());
+
+        // Une dérogation locale et une dérogation décrite en toutes lettres ; plus aucune dérogation nationale
+        $values['measure_form']['vehicleSet']['exemptedTypes'] = ['zfePass', 'other'];
+        $values['measure_form']['vehicleSet']['otherExemptedTypeText'] = 'Véhicules de collection';
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertStringContainsString(
+            'Crit\'Air 4 et Crit\'Air 5, sauf Pass ZFE et véhicules de collection',
+            $crawler->filter('turbo-stream[target="measure_list"]')->text(),
+        );
+    }
+
+    public function testZfeChoicesStayEditableWhenRegulationIsNoLongerZfe(): void
+    {
+        $client = $this->login();
+        $uuid = $this->createZfeRegulation($client);
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/add');
+        $form = $crawler->selectButton('Valider')->form();
+
+        $values = $this->zfeMeasureValues($form->getPhpValues());
+        $values['measure_form']['vehicleSet']['restrictedTypes'] = ['critair', 'passengerCar'];
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(200);
+        $measureUuid = substr($crawler->filter('turbo-stream[target="measure_list"] turbo-frame')->attr('id'), \strlen('block_measure_'));
+
+        // L'arrêté n'est plus une ZFE
+        $crawler = $client->request('GET', '/_fragment/regulations/general_info/form/' . $uuid);
+        $form = $crawler->selectButton('Valider')->form();
+        $form['general_info_form[subject]'] = RegulationSubjectEnum::EVENT->value;
+        $client->submit($form);
+        $this->assertResponseStatusCodeSame(200);
+
+        // Sa mesure garde les choix propres aux ZFE qu'elle porte déjà, parmi les choix habituels
+        $formName = 'measure_form_' . $measureUuid;
+        $crawler = $client->request('GET', '/_fragment/regulations/' . $uuid . '/measure/' . $measureUuid . '/form');
+        $this->assertResponseStatusCodeSame(200);
+        $checked = fn (string $field): array => $crawler
+            ->filter('input[name="' . $formName . '[vehicleSet][' . $field . '][]"]')
+            ->reduce(fn ($node) => $node->attr('checked') !== null)
+            ->extract(['value']);
+
+        $this->assertSame(['critair', 'passengerCar'], $checked('restrictedTypes'));
+        $this->assertSame(['emergencyServices', 'military', 'lowEmissionPublicTransport', 'disabledWithPermit'], $checked('exemptedTypes'));
+        $this->assertContains('taxi', $crawler->filter('input[name="' . $formName . '[vehicleSet][exemptedTypes][]"]')->extract(['value']));
+        $this->assertNotContains('zfePass', $crawler->filter('input[name="' . $formName . '[vehicleSet][exemptedTypes][]"]')->extract(['value']));
     }
 
     public function testOtherVehiclesAreDescribedInATextarea(): void
@@ -161,6 +243,11 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $this->assertSame(
             ['heavyGoodsVehicle', 'dimensions', 'hazardousMaterials', 'other'],
             $crawler->filter('input[name="measure_form[vehicleSet][restrictedTypes][]"]')->extract(['value']),
+        );
+        // Ni les dérogations propres aux ZFE
+        $this->assertSame(
+            ['commercial', 'emergencyServices', 'bicycle', 'pedestrians', 'taxi', 'carSharing', 'roadMaintenanceOrConstruction', 'cityLogistics', 'police', 'desserteLocale', 'localResident', 'other'],
+            $crawler->filter('input[name="measure_form[vehicleSet][exemptedTypes][]"]')->extract(['value']),
         );
 
         $form = $crawler->selectButton('Valider')->form();

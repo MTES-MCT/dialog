@@ -34,7 +34,9 @@
         {%- if vehicleType.isOther|default(false) -%}
             {{ vehicleType.name|lower }}
         {%- else -%}
-            {{ ('regulation.vehicle_set.type.' ~ vehicleType.name)|trans|lower|raw }}
+            {%- set vehicleName = ('regulation.vehicle_set.type.' ~ vehicleType.name)|trans -%}
+            {#- « Pass ZFE » garde ses majuscules -#}
+            {{ (vehicleType.name == 'zfePass' ? vehicleName : vehicleName|lower)|raw }}
         {%- endif -%}
         {%- if loop.revindex0 == 1 %} {{ 'regulation.vehicles.and'|trans }} {% elseif not loop.last %}, {% endif -%}
     {%- endfor -%}
