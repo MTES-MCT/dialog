@@ -6,9 +6,11 @@ namespace App\Infrastructure\Controller\Api\Regulations;
 
 use App\Application\QueryBusInterface;
 use App\Application\Regulation\Query\GetRegulationOrdersForApiQuery;
+use App\Domain\Country\France\Exception\InvalidCollectivityIdentifierException;
 use App\Domain\Pagination;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Infrastructure\Controller\CollectivityParameterResolver;
 use App\Infrastructure\DTO\Regulation\RegulationApiView;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -36,6 +38,7 @@ final class SearchRegulationsController
         private readonly QueryBusInterface $queryBus,
         private readonly NormalizerInterface $normalizer,
         private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly CollectivityParameterResolver $collectivityParameterResolver,
     ) {
     }
 
@@ -114,6 +117,24 @@ final class SearchRegulationsController
         description: "Code INSEE exact d'une commune. Ne retourne que les arrêtés dont au moins une "
             . 'emprise concerne cette commune (voie nommée ou ville entière).',
         schema: new OA\Schema(type: 'string'),
+    )]
+    #[OA\Parameter(
+        name: 'collectivityType',
+        in: 'query',
+        required: false,
+        description: 'Type de collectivité du COG (Code officiel géographique) sur laquelle filtrer, à utiliser '
+            . 'avec `collectivityCode` : `commune`, `departement`, `epci` ou `region`. Ne retourne que les '
+            . 'arrêtés dont au moins une emprise intersecte le contour de cette collectivité.',
+        schema: new OA\Schema(type: 'string', enum: ['commune', 'departement', 'epci', 'region']),
+    )]
+    #[OA\Parameter(
+        name: 'collectivityCode',
+        in: 'query',
+        required: false,
+        description: 'Code COG de la collectivité, à utiliser avec `collectivityType` : code INSEE de la commune '
+            . '(ex. `93070`), code du département (ex. `93`, `2A`, `974`), SIREN de l\'EPCI '
+            . '(ex. `200054781`) ou code de la région (ex. `11`).',
+        schema: new OA\Schema(type: 'string', example: '93'),
     )]
     #[OA\Parameter(
         name: 'dateStart',
@@ -211,6 +232,10 @@ final class SearchRegulationsController
         #[MapQueryParameter]
         ?string $inseeCode = null,
         #[MapQueryParameter]
+        ?string $collectivityType = null,
+        #[MapQueryParameter]
+        ?string $collectivityCode = null,
+        #[MapQueryParameter]
         ?string $dateStart = null,
         #[MapQueryParameter]
         ?string $dateEnd = null,
@@ -247,6 +272,12 @@ final class SearchRegulationsController
             return $this->badRequest('Invalid "dateEnd" parameter');
         }
 
+        try {
+            $collectivity = $this->collectivityParameterResolver->resolve($collectivityType, $collectivityCode);
+        } catch (InvalidCollectivityIdentifierException $e) {
+            return $this->badRequest($e->getMessage());
+        }
+
         $page = max(1, $page);
         $pageSize = min(max(1, $pageSize), self::MAX_PAGE_SIZE);
 
@@ -255,6 +286,7 @@ final class SearchRegulationsController
             new GetRegulationOrdersForApiQuery(
                 vigueurStatus: $status,
                 inseeCode: $inseeCode,
+                collectivity: $collectivity,
                 dateStart: $parsedDateStart,
                 dateEnd: $parsedDateEnd,
                 category: $category,
