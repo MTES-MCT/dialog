@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 # Un seul pipeline BD TOPO à la fois, quelle que soit la base cible : les geopackages
-# et le manifest sur S3 (bdtopo/*.gpkg, bdtopo/manifest.json) sont partagés entre cibles,
+# et le manifest sur S3 (bdtopo/<territoire>/*.gpkg, bdtopo/manifest.json) sont partagés entre cibles,
 # deux runs concurrents pourraient donc se marcher dessus.
 concurrency:
   group: bdtopo-update
@@ -56,7 +56,8 @@ env:
   S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
 
 jobs:
-  # Étape 1 : télécharge l'archive BD TOPO Express depuis l'IGN (~21 Go en 6 parties),
+  # Étape 1 : télécharge les archives BD TOPO Express depuis l'IGN : France métropolitaine
+  # (~21 Go en 6 parties) et territoires d'outre-mer (quelques dizaines de Mo chacun),
   # en extrait uniquement les geopackages des tables cibles et les uploade sur S3 avec
   # un manifest (millésime + chemins). L'import est volontairement ignoré ici.
   # Expose aussi la liste des tables (depuis le config) pour piloter la matrice d'import.
@@ -104,8 +105,8 @@ jobs:
           SKIP_DOWNLOAD="${SKIP_DOWNLOAD}"
           KEEP_ARCHIVES="${KEEP_ARCHIVES}"
 
-  # Étape 2 : un job par table, en parallèle. Chaque job télécharge le geopackage de sa
-  # table depuis S3 sur le disque du runner, ouvre un tunnel vers la base cible et importe
+  # Étape 2 : un job par table, en parallèle. Chaque job télécharge les geopackages de sa
+  # table (un par territoire) depuis S3 sur le disque du runner, ouvre un tunnel vers la base cible et importe
   # cette seule table (ogr2ogr), sans recréer les index (--skip-migrate).
   # Si skip_import est coché, cette étape et finalize (qui en dépend) sont ignorées.
   import:

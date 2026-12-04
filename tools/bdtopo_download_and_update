@@ -5,7 +5,7 @@ Script d'automatisation pour télécharger, dézipper et importer les données B
 Compatible avec macOS, Linux et la CI GitHub Actions.
 
 Usage:
-    ./tools/bdtopo_download_and_update [--download-dir DIR] [--keep-archives] [--skip-download] [--skip-import] [--url] [--prod [2025|2025_2]] [--overwrite] [-y]
+    ./tools/bdtopo_download_and_update [--download-dir DIR] [--keep-archives] [--skip-download] [--skip-import] [--zones ZONE ...] [--url] [--prod [2025|2025_2]] [--overwrite] [-y]
     ./tools/bdtopo_download_and_update --s3 [--skip-download] [--skip-import] [--table T ...] [--skip-migrate] ...
     ./tools/bdtopo_download_and_update --setup-indexes-only (--url URL | --prod [2025|2025_2])
 
@@ -16,6 +16,10 @@ Options:
     --skip-download         Ignorer le téléchargement (utiliser les fichiers déjà présents,
                             ou, en mode --s3 sans archive locale, les geopackages déjà sur S3)
     --skip-import           Ignorer l'import (seulement télécharger et dézipper / uploader)
+    --zones ZONE ...        Territoires à télécharger (défaut: tous) : FXX (métropole),
+                            GLP, MTQ, GUF, REU, MYT, SPM, BLM, MAF. Les archives sont
+                            listées via le flux Atom de la Géoplateforme :
+                            https://data.geopf.fr/telechargement/resource/BDTOPO_EXPRESS
     --prod [TARGET]         Déployer vers une base de production
                            (`2025` par défaut, ou `2025_2`)
     --overwrite             Réécrire les tables au lieu d'ajouter
@@ -56,7 +60,9 @@ import shutil
 import signal
 import subprocess
 import sys
-from datetime import datetime, timedelta
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -192,32 +198,74 @@ def _open_prod_tunnel(target: str, port: int = 10002) -> tuple[subprocess.Popen[
     return tunnel_proc, tunnel_url
 
 
-def _download_file(url: str, dest_path: Path, chunk_size: int = 8192) -> None:
-    """Télécharge un fichier depuis une URL."""
+def _download_file(
+    url: str, dest_path: Path, chunk_size: int = 1024 * 1024, max_attempts: int = 6
+) -> None:
+    """Télécharge un fichier depuis une URL.
+
+    Le serveur de la Géoplateforme renvoie ponctuellement des erreurs (404 transitoires,
+    429, 5xx, coupures) : on réessaie avec un délai croissant, en reprenant le
+    téléchargement là où il s'était arrêté (requête HTTP Range).
+    """
     print(f"Téléchargement: {url}")
     print(f"Destination: {dest_path}")
 
-    response = requests.get(url, stream=True)
-    response.raise_for_status()
+    if dest_path.exists():
+        dest_path.unlink()
 
-    total_size = int(response.headers.get("content-length", 0))
-    downloaded = 0
-    # Une ligne de log tous les 10 % seulement, pour ne pas saturer les logs
-    progress_step = 10
-    next_progress = progress_step
+    total_size = 0
 
-    with open(dest_path, "wb") as f:
-        for chunk in response.iter_content(chunk_size=chunk_size):
-            if chunk:
-                f.write(chunk)
-                downloaded += len(chunk)
-                if total_size > 0:
-                    percent = (downloaded / total_size) * 100
-                    if percent >= next_progress:
-                        print(f"Progression: {percent:.0f}% ({downloaded}/{total_size} bytes)", flush=True)
-                        next_progress = (int(percent) // progress_step + 1) * progress_step
+    for attempt in range(1, max_attempts + 1):
+        downloaded = dest_path.stat().st_size if dest_path.exists() else 0
+        headers = {"Range": f"bytes={downloaded}-"} if downloaded else {}
 
-    print(f"✓ Téléchargement terminé: {dest_path} ({downloaded} bytes)")
+        try:
+            response = _geopf_request(url, stream=True, headers=headers)
+
+            if downloaded and response.status_code == 200:
+                # Le serveur a ignoré le Range : on repart de zéro.
+                downloaded = 0
+                dest_path.unlink()
+
+            if response.status_code == 206:
+                total_size = int(response.headers["content-range"].rsplit("/", 1)[-1])
+            else:
+                total_size = int(response.headers.get("content-length", 0))
+
+            # Une ligne de log tous les 10 % seulement, pour ne pas saturer les logs
+            progress_step = 10
+            next_progress = progress_step
+            if total_size:
+                next_progress = (int(downloaded * 100 / total_size) // progress_step + 1) * progress_step
+
+            with open(dest_path, "ab") as f:
+                for chunk in response.iter_content(chunk_size=chunk_size):
+                    if chunk:
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total_size > 0:
+                            percent = (downloaded / total_size) * 100
+                            if percent >= next_progress:
+                                print(f"Progression: {percent:.0f}% ({downloaded}/{total_size} bytes)", flush=True)
+                                next_progress = (int(percent) // progress_step + 1) * progress_step
+
+            if total_size and downloaded != total_size:
+                raise requests.exceptions.RequestException(
+                    f"téléchargement incomplet ({downloaded}/{total_size} bytes)"
+                )
+
+            print(f"✓ Téléchargement terminé: {dest_path} ({downloaded} bytes)")
+            return
+        except requests.exceptions.RequestException as e:
+            if attempt == max_attempts:
+                raise
+            delay = min(2 ** attempt, 60)
+            print(
+                f"⚠ Échec du téléchargement (tentative {attempt}/{max_attempts}): {e}. "
+                f"Nouvelle tentative dans {delay}s...",
+                flush=True,
+            )
+            time.sleep(delay)
 
 
 def _extract_7z(archive_path: Path, dest_dir: Path, is_multi_volume: bool = False) -> None:
@@ -280,65 +328,252 @@ def _extract_7z(archive_path: Path, dest_dir: Path, is_multi_volume: bool = Fals
         sys.exit(1)
 
 
-def _get_latest_date_from_api() -> str:
-    """
-    Récupère la date de la dernière version en testant directement les URLs.
-    Commence par la date d'aujourd'hui et remonte les jours précédents jusqu'à trouver une date valide.
-    Retourne la date au format YYYY-MM-DD.
-    """
-    max_retries = 30
-    today = datetime.now()
+# Flux Atom de la Géoplateforme listant les jeux BD TOPO Express (un par territoire),
+# chacun pointant vers un sous-flux qui liste les fichiers .7z à télécharger.
+BDTOPO_RESOURCE_URL = "https://data.geopf.fr/telechargement/resource/BDTOPO_EXPRESS"
 
-    print("Recherche de la date de la dernière version disponible...")
+# Codes des territoires livrés par l'IGN, dans l'ordre de traitement (métropole d'abord :
+# son millésime fait référence).
+BDTOPO_ZONES = {
+    "FXX": "France métropolitaine",
+    "GLP": "Guadeloupe",
+    "MTQ": "Martinique",
+    "GUF": "Guyane",
+    "REU": "La Réunion",
+    "MYT": "Mayotte",
+    "SPM": "Saint-Pierre-et-Miquelon",
+    "BLM": "Saint-Barthélemy",
+    "MAF": "Saint-Martin",
+}
 
-    # Tester les URLs en remontant depuis aujourd'hui
-    for days_back in range(max_retries):
-        test_date = (today - timedelta(days=days_back)).strftime("%Y-%m-%d")
-        # Tester si une URL avec cette date existe (en testant le fichier .001)
-        # Structure: BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_LATEST/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_YYYY-MM-DD.7z.001
-        test_url = f"https://data.geopf.fr/telechargement/download/BDTOPO_EXPRESS/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_LATEST/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_{test_date}.7z.001"
+_ATOM_NS = {
+    "atom": "http://www.w3.org/2005/Atom",
+    "gpf_dl": "https://data.geopf.fr/annexes/ressources/xsd/gpf_dl.xsd",
+}
+
+# L'API de téléchargement est limitée à 1 requête par seconde.
+_GEOPF_MIN_INTERVAL = 1.1
+_geopf_last_request_at = 0.0
+
+
+def _geopf_request(url: str, max_attempts: int = 6, **kwargs) -> requests.Response:
+    """GET sur la Géoplateforme, en respectant la limite de débit et en réessayant
+    les erreurs transitoires (le serveur renvoie parfois un 404 sur une ressource
+    pourtant disponible)."""
+    global _geopf_last_request_at
+
+    kwargs.setdefault("timeout", 60)
+
+    for attempt in range(1, max_attempts + 1):
+        wait = _geopf_last_request_at + _GEOPF_MIN_INTERVAL - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _geopf_last_request_at = time.monotonic()
 
         try:
-            # Utiliser HEAD pour vérifier rapidement si le fichier existe
-            test_response = requests.head(test_url, timeout=10, allow_redirects=True)
-            if test_response.status_code == 200:
-                if days_back == 0:
-                    print(f"✓ Date trouvée: {test_date} (aujourd'hui)")
-                else:
-                    print(f"✓ Date trouvée: {test_date} (en remontant {days_back} jour(s))")
-                return test_date
-        except requests.exceptions.RequestException:
-            # En cas d'erreur réseau, continuer avec la date suivante
-            pass
+            response = requests.get(url, **kwargs)
+            response.raise_for_status()
+            return response
+        except requests.exceptions.RequestException as e:
+            if attempt == max_attempts:
+                raise
+            delay = min(2 ** attempt, 60)
+            print(
+                f"⚠ Requête échouée ({e}), tentative {attempt}/{max_attempts}, "
+                f"nouvel essai dans {delay}s...",
+                flush=True,
+            )
+            time.sleep(delay)
 
-    print(
-        f"ERROR: Impossible de trouver une date valide après {max_retries} tentatives.",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+    raise AssertionError("unreachable")
 
 
-def _get_download_urls_from_page() -> list[str]:
+def _fetch_atom_entries(url: str) -> list[ET.Element]:
+    """Récupère toutes les entrées d'un flux Atom de la Géoplateforme (paginé)."""
+    entries: list[ET.Element] = []
+    page = 1
+
+    while True:
+        response = _geopf_request(url, params={"page": page})
+        root = ET.fromstring(response.content)
+        entries.extend(root.findall("atom:entry", _ATOM_NS))
+
+        page_count = int(root.get(f"{{{_ATOM_NS['gpf_dl']}}}pagecount") or 1)
+        if page >= page_count:
+            return entries
+        page += 1
+
+
+def _zone_from_archive_name(name: str) -> str | None:
+    """BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_2026-11-29.7z.001 -> FXX"""
+    match = re.search(r"_([A-Z]{3})_\d{4}-\d{2}-\d{2}\.7z", name)
+    return match.group(1) if match else None
+
+
+def _archive_base_name(filename: str) -> str:
+    """BDTOPO-..._FXX_2026-11-29.7z.001 -> BDTOPO-..._FXX_2026-11-29.7z"""
+    match = re.match(r"(.+\.7z)(?:\.\d+)?$", filename)
+    return match.group(1) if match else filename
+
+
+def _zone_sort_key(zone: str | None) -> int:
+    zones = list(BDTOPO_ZONES)
+    return zones.index(zone) if zone in zones else len(zones)
+
+
+def _edition_date(name: str) -> str:
+    dates = re.findall(r"\d{4}-\d{2}-\d{2}", name)
+    return dates[-1] if dates else ""
+
+
+def _get_dataset_archive(
+    zone: str, feed_url: str, expected: str | None, max_attempts: int = 5
+) -> tuple[str, list[str]]:
+    """Lit le sous-flux d'un territoire et retourne (nom de l'archive, URLs des parties).
+
+    Le catalogue est servi par plusieurs nœuds parfois désynchronisés : un nœud peut
+    encore lister l'édition précédente (et répondre 404 sur la nouvelle). On relit donc
+    le sous-flux jusqu'à obtenir l'archive `expected` annoncée par le catalogue, et à
+    défaut on retient l'édition la plus récente listée.
     """
-    Récupère les URLs de téléchargement en construisant les URLs avec la date de la dernière version.
-    Retourne les URLs pour la version LATEST de BDTOPO EXPRESS FXX (France métropolitaine).
+    by_archive: dict[str, set[str]] = {}
+
+    for attempt in range(1, max_attempts + 1):
+        for entry in _fetch_atom_entries(feed_url):
+            for link in entry.findall("atom:link", _ATOM_NS):
+                href = link.get("href")
+                if link.get("type") == "application/x-7z-compressed" and href:
+                    name = _archive_base_name(Path(urlparse(href).path).name)
+                    by_archive.setdefault(name, set()).add(href)
+
+        if expected is None or expected in by_archive:
+            break
+        print(f"⚠ {zone}: {expected} pas encore listé (tentative {attempt}/{max_attempts})")
+
+    if not by_archive:
+        return "", []
+
+    if expected in by_archive:
+        name = expected
+    else:
+        name = max(by_archive, key=_edition_date)
+        if expected:
+            print(f"WARNING: {zone}: {expected} introuvable, utilisation de {name}", file=sys.stderr)
+
+    urls = sorted(by_archive[name], key=lambda url: _part_sort_key(Path(urlparse(url).path)))
+    return name, urls
+
+
+def _get_bdtopo_archives(zones: list[str]) -> list[dict]:
+    """Liste les archives BD TOPO Express à télécharger pour les territoires demandés,
+    à partir du flux Atom de la Géoplateforme.
+
+    Retourne une liste de {"zone", "name", "urls"} : `name` est le nom de l'archive
+    (.7z) et `urls` ses parties ordonnées (6 volumes .7z.NNN pour la métropole, un
+    seul .7z pour les autres territoires).
     """
-    # Récupérer la date de la dernière version
-    date = _get_latest_date_from_api()
+    print(f"Lecture du catalogue BD TOPO Express: {BDTOPO_RESOURCE_URL}")
+    archives = []
 
-    # Construire les URLs avec le pattern:
-    # https://data.geopf.fr/telechargement/download/BDTOPO_EXPRESS/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_LATEST/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_YYYY-MM-DD.7z.001 à .006
-    base_url = f"https://data.geopf.fr/telechargement/download/BDTOPO_EXPRESS/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_LATEST/BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_{date}.7z"
+    for dataset in _fetch_atom_entries(BDTOPO_RESOURCE_URL):
+        zone_el = dataset.find("gpf_dl:zone", _ATOM_NS)
+        format_el = dataset.find("gpf_dl:format", _ATOM_NS)
+        link_el = dataset.find("atom:link", _ATOM_NS)
+        zone = zone_el.get("term") if zone_el is not None else None
 
-    download_urls = []
-    # Générer les URLs pour les fichiers .001 à .006
-    for i in range(1, 7):
-        part_num = f"{i:03d}"  # Format: 001, 002, ..., 006
-        url = f"{base_url}.{part_num}"
-        download_urls.append(url)
+        if zone not in zones or link_el is None:
+            continue
+        if format_el is not None and format_el.get("term") != "GPKG":
+            continue
 
-    print(f"✓ {len(download_urls)} fichier(s) à télécharger pour la version du {date}")
-    return download_urls
+        # Nom de l'archive attendue, ex. BDTOPO-EXPRESS_3-5__GPKG_LAMB93_FXX_2026-11-29
+        content_el = dataset.find("atom:content", _ATOM_NS)
+        expected = f"{content_el.text.strip()}.7z" if content_el is not None and content_el.text else None
+
+        name, urls = _get_dataset_archive(zone, link_el.get("href"), expected)
+        if not urls:
+            print(f"WARNING: aucun fichier .7z listé pour {zone}", file=sys.stderr)
+            continue
+
+        print(f"✓ {zone} ({BDTOPO_ZONES.get(zone, zone)}) : {len(urls)} fichier(s), {name}")
+        archives.append({"zone": zone, "name": name, "urls": urls})
+
+    editions = {_edition_date(archive["name"]) for archive in archives}
+    if len(editions) > 1:
+        print(
+            "WARNING: les territoires n'ont pas tous la même édition: "
+            + ", ".join(f"{a['zone']}={_edition_date(a['name'])}" for a in archives),
+            file=sys.stderr,
+        )
+
+    missing = sorted(set(zones) - {archive["zone"] for archive in archives})
+    if missing:
+        print(
+            f"ERROR: territoire(s) absent(s) du catalogue BD TOPO Express: {', '.join(missing)}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    return sorted(archives, key=lambda archive: _zone_sort_key(archive["zone"]))
+
+
+def _archives_from_urls(urls: list[str]) -> list[dict]:
+    """Regroupe des URLs fournies manuellement (--urls) par archive."""
+    archives: dict[str, dict] = {}
+
+    for url in urls:
+        name = _archive_base_name(Path(urlparse(url).path).name)
+        archive = archives.setdefault(
+            name, {"zone": _zone_from_archive_name(name), "name": name, "urls": []}
+        )
+        archive["urls"].append(url)
+
+    for archive in archives.values():
+        archive["urls"].sort(key=lambda url: _part_sort_key(Path(urlparse(url).path)))
+
+    return sorted(archives.values(), key=lambda archive: _zone_sort_key(archive["zone"]))
+
+
+def _resolve_archives(args: argparse.Namespace) -> list[dict]:
+    """Archives à télécharger : --urls si fourni, sinon le catalogue Géoplateforme."""
+    if args.urls:
+        return _archives_from_urls(args.urls)
+    return _get_bdtopo_archives(args.zones)
+
+
+def _download_archive(archive: dict, archives_dir: Path) -> list[Path]:
+    """Télécharge les parties d'une archive et les retourne dans l'ordre."""
+    archives_dir.mkdir(parents=True, exist_ok=True)
+    parts = []
+
+    for url in archive["urls"]:
+        dest_path = archives_dir / Path(urlparse(url).path).name
+        _download_file(url, dest_path)
+        parts.append(dest_path)
+
+    return sorted(parts, key=_part_sort_key)
+
+
+def _local_archives(archives_dir: Path) -> list[dict]:
+    """Archives IGN déjà présentes dans `archives_dir` (--skip-download), regroupées
+    par archive : {"zone", "name", "parts"}."""
+    archives: dict[str, dict] = {}
+
+    for path in archives_dir.glob("*.7z*"):
+        if not re.search(r"\.7z(\.\d+)?$", path.name):
+            continue
+        name = _archive_base_name(path.name)
+        archive = archives.setdefault(
+            name, {"zone": _zone_from_archive_name(name), "name": name, "parts": []}
+        )
+        archive["parts"].append(path)
+
+    for archive in archives.values():
+        # Si une archive fusionnée (X.7z) côtoie ses volumes (X.7z.NNN), on garde les volumes.
+        volumes = [part for part in archive["parts"] if part.name != archive["name"]]
+        archive["parts"] = sorted(volumes or archive["parts"], key=_part_sort_key)
+
+    return sorted(archives.values(), key=lambda archive: _zone_sort_key(archive["zone"]))
 
 
 def _merge_7z_parts(parts: list[Path], output_path: Path) -> None:
@@ -520,8 +755,10 @@ def _manifest_key(prefix: str) -> str:
     return f"{prefix.rstrip('/')}/manifest.json"
 
 
-def _gpkg_key(prefix: str, table: str) -> str:
-    """S3 key of the geopackage of a table uploaded under `prefix`."""
+def _gpkg_key(prefix: str, table: str, zone: str | None = None) -> str:
+    """S3 key of the geopackage of a table (for a given territory) uploaded under `prefix`."""
+    if zone:
+        return f"{prefix.rstrip('/')}/{zone}/{table}.gpkg"
     return f"{prefix.rstrip('/')}/{table}.gpkg"
 
 
@@ -585,7 +822,9 @@ def _load_table_names(config_path: Path) -> list[str]:
     return [table["name"] for table in data["tables"]]
 
 
-def _list_archive_gpkgs(first_part: Path, table_names: list[str]) -> list[dict]:
+def _list_archive_gpkgs(
+    first_part: Path, table_names: list[str], zone: str | None = None
+) -> list[dict]:
     """List the target geopackages inside a (multi-volume) .7z archive.
 
     Uses `7z l -slt` (technical listing) which prints one `Path = ...` /
@@ -635,7 +874,7 @@ def _list_archive_gpkgs(first_part: Path, table_names: list[str]) -> list[dict]:
                 and any(theme in normalized for theme in ("TRANSPORT", "ADRESSES"))
             ):
                 entries.append(
-                    {"table": table, "path": normalized, "size": current_size}
+                    {"zone": zone, "table": table, "path": normalized, "size": current_size}
                 )
                 seen.add(table)
 
@@ -734,15 +973,19 @@ def _s3_cp(source: str, destination: str, s3: S3Config) -> int:
     return subprocess.run(cmd, env=_aws_env(s3.region)).returncode
 
 
+def _entry_label(entry: dict) -> str:
+    return f"{entry['table']} ({entry['zone']})" if entry.get("zone") else entry["table"]
+
+
 def _upload_gpkgs_to_s3(entries: list[dict], extracted_dir: Path, s3: S3Config) -> int:
     """Upload the extracted geopackages to s3://<bucket>/<prefix>/<table>.gpkg and
     record the object key in each manifest entry."""
     for entry in entries:
         local_path = extracted_dir / entry["path"]
-        key = _gpkg_key(s3.prefix, entry["table"])
+        key = _gpkg_key(s3.prefix, entry["table"], entry.get("zone"))
         size = local_path.stat().st_size
 
-        print(f"Upload de {entry['table']} ({_sizeof_fmt(size)})")
+        print(f"Upload de {_entry_label(entry)} ({_sizeof_fmt(size)})")
         ret = _s3_cp(str(local_path), f"s3://{s3.bucket}/{key}", s3)
         if ret != 0:
             print(f"ERROR: échec de l'upload de {local_path}", file=sys.stderr)
@@ -761,7 +1004,7 @@ def _download_gpkgs_from_s3(entries: list[dict], extracted_dir: Path, s3: S3Conf
     present with the expected size."""
     for entry in entries:
         local_path = extracted_dir / entry["path"]
-        key = entry.get("key") or _gpkg_key(s3.prefix, entry["table"])
+        key = entry.get("key") or _gpkg_key(s3.prefix, entry["table"], entry.get("zone"))
         expected_size = entry.get("size")
 
         if local_path.is_file() and (
@@ -772,7 +1015,7 @@ def _download_gpkgs_from_s3(entries: list[dict], extracted_dir: Path, s3: S3Conf
 
         local_path.parent.mkdir(parents=True, exist_ok=True)
         print(
-            f"Téléchargement de {entry['table']}"
+            f"Téléchargement de {_entry_label(entry)}"
             + (f" ({_sizeof_fmt(expected_size)})" if expected_size else "")
         )
         ret = _s3_cp(f"s3://{s3.bucket}/{key}", str(local_path), s3)
@@ -947,78 +1190,89 @@ def _run_s3_pipeline(
     download_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = download_dir / "bdtopo_manifest.json"
 
-    # 1. Téléchargement des parties (sauf --skip-download)
-    if not args.skip_download:
-        archives_dir.mkdir(parents=True, exist_ok=True)
-        download_urls = args.urls or _get_download_urls_from_page()
-        parts = []
-        for url in download_urls:
-            filename = Path(urlparse(url).path).name
-            dest_path = archives_dir / filename
-            _download_file(url, dest_path)
-            parts.append(dest_path)
+    if args.skip_download:
+        archives = _local_archives(archives_dir) if archives_dir.exists() else []
+
+        if not archives:
+            # Aucune partie locale (cas des jobs d'import de la CI) : on réutilise les
+            # geopackages et le manifest déjà présents sur S3.
+            print(f"Aucune archive .7z locale dans {archives_dir}, réutilisation de S3")
+            manifest = _download_manifest_from_s3(manifest_path, s3)
+            if manifest is None:
+                return 1
+
+            print(f"✓ {len(manifest['entries'])} geopackage(s) listé(s) dans le manifest S3:")
+            for entry in manifest["entries"]:
+                print(f"   - {_entry_label(entry)}: s3://{s3.bucket}/{entry.get('key', '?')}")
+
+            return _run_s3_import(args, manifest, manifest_path, extracted_dir, s3)
     else:
-        parts = list(archives_dir.glob("*.7z.*"))
+        archives = _resolve_archives(args)
 
-    if args.skip_download and not parts:
-        # Aucune partie locale (cas des jobs d'import de la CI) : on réutilise les
-        # geopackages et le manifest déjà présents sur S3.
-        print(f"Aucune partie .7z locale dans {archives_dir}, réutilisation de S3")
-        manifest = _download_manifest_from_s3(manifest_path, s3)
-        if manifest is None:
-            return 1
-
-        print(f"✓ {len(manifest['entries'])} table(s) listée(s) dans le manifest S3:")
-        for entry in manifest["entries"]:
-            print(f"   - {entry['table']}: s3://{s3.bucket}/{entry.get('key', '?')}")
-
-        return _run_s3_import(args, manifest, manifest_path, extracted_dir, s3)
-
-    parts = sorted(parts, key=_part_sort_key)
-    first_part = parts[0]
-
-    # 2. Énumération des geopackages cibles dans l'archive
     config_path = Path(__file__).parent / "bdtopo_update.config.json"
     table_names = _load_table_names(config_path)
-    entries = _list_archive_gpkgs(first_part, table_names)
+    all_entries: list[dict] = []
 
-    if not entries:
-        print(
-            "ERROR: aucun geopackage cible trouvé dans l'archive",
-            file=sys.stderr,
-        )
+    # Les archives sont traitées une par une (téléchargement, extraction sélective,
+    # suppression, upload) pour limiter l'espace disque utilisé sur le runner.
+    for archive in archives:
+        label = archive["zone"] or archive["name"]
+        print("\n" + "-" * 60)
+        print(f"Archive {label}: {archive['name']}")
+        print("-" * 60)
+
+        # 1. Téléchargement des parties (sauf --skip-download)
+        parts = archive.get("parts") or _download_archive(archive, archives_dir)
+        first_part = parts[0]
+
+        # 2. Énumération des geopackages cibles dans l'archive
+        entries = _list_archive_gpkgs(first_part, table_names, archive["zone"])
+
+        if not entries:
+            print(
+                f"ERROR: aucun geopackage cible trouvé dans l'archive {archive['name']}",
+                file=sys.stderr,
+            )
+            return 1
+
+        print(f"✓ {len(entries)} table(s) repérée(s) dans l'archive:")
+        for entry in entries:
+            print(f"   - {entry['table']}: {entry['path']}")
+
+        not_found = sorted(set(table_names) - {entry["table"] for entry in entries})
+        if not_found:
+            print(
+                f"WARNING: table(s) du config absente(s) de l'archive {label}: "
+                f"{', '.join(not_found)}",
+                file=sys.stderr,
+            )
+
+        # 3. Extraction sélective des geopackages cibles
+        if not _extract_7z_entries(first_part, extracted_dir, [e["path"] for e in entries]):
+            return 1
+
+        if not args.keep_archives:
+            for part in parts:
+                part.unlink()
+            print("✓ Parties .7z supprimées (utilisez --keep-archives pour les conserver)")
+
+        # 4. Upload des geopackages vers S3
+        upload_ret = _upload_gpkgs_to_s3(entries, extracted_dir, s3)
+        if upload_ret != 0:
+            return upload_ret
+
+        all_entries.extend(entries)
+
+    if not all_entries:
+        print("ERROR: aucun geopackage cible à importer", file=sys.stderr)
         return 1
-
-    print(f"✓ {len(entries)} table(s) repérée(s) dans l'archive:")
-    for entry in entries:
-        print(f"   - {entry['table']}: {entry['path']}")
-
-    not_found = sorted(set(table_names) - {entry["table"] for entry in entries})
-    if not_found:
-        print(
-            f"WARNING: table(s) du config absente(s) de l'archive: {', '.join(not_found)}",
-            file=sys.stderr,
-        )
-
-    # 3. Extraction sélective des geopackages cibles
-    if not _extract_7z_entries(first_part, extracted_dir, [e["path"] for e in entries]):
-        return 1
-
-    if not args.keep_archives:
-        for part in parts:
-            part.unlink()
-        print("✓ Parties .7z supprimées (utilisez --keep-archives pour les conserver)")
-
-    # 4. Upload des geopackages vers S3
-    upload_ret = _upload_gpkgs_to_s3(entries, extracted_dir, s3)
-    if upload_ret != 0:
-        return upload_ret
 
     # 5. Écriture du manifest, en local et sur S3
     manifest = {
-        "millesime": _extract_millesime_from_paths([entry["path"] for entry in entries]),
+        "millesime": _extract_millesime_from_paths([entry["path"] for entry in all_entries]),
         "created_at": datetime.now().isoformat(timespec="seconds"),
-        "entries": entries,
+        "zones": [archive["zone"] for archive in archives],
+        "entries": all_entries,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"✓ Manifest écrit: {manifest_path} (millésime: {manifest['millesime']})")
@@ -1033,23 +1287,24 @@ def _run_s3_pipeline(
 
 def _select_manifest_entries(manifest: dict, tables: list[str] | None) -> list[dict] | None:
     """Keep the manifest entries of the requested tables (all of them if no --table).
-    Returns None if a requested table is not in the manifest."""
+    A table has one entry per territory. Returns None if a requested table is not
+    in the manifest."""
     entries = manifest["entries"]
 
     if not tables:
         return entries
 
-    by_table = {entry["table"]: entry for entry in entries}
-    unknown = [table for table in tables if table not in by_table]
+    available = list(dict.fromkeys(entry["table"] for entry in entries))
+    unknown = [table for table in tables if table not in available]
     if unknown:
         print(
             f"ERROR: table(s) absente(s) du manifest S3: {', '.join(unknown)}. "
-            f"Tables disponibles: {', '.join(by_table)}",
+            f"Tables disponibles: {', '.join(available)}",
             file=sys.stderr,
         )
         return None
 
-    return [by_table[table] for table in tables]
+    return [entry for entry in entries if entry["table"] in tables]
 
 
 def _run_s3_import(
@@ -1133,64 +1388,68 @@ def _run_setup_indexes_only(args: argparse.Namespace, download_dir: Path) -> int
 def _run_local_archive_pipeline(
     args: argparse.Namespace, download_dir: Path, archives_dir: Path
 ) -> int:
-    """Local pipeline without S3: download the parts, concatenate them into a single
-    .7z inside the download directory (dump/), then import each geopackage directly
-    from that archive via GDAL /vsi7z/ (no ~140 GB extraction).
+    """Local pipeline without S3: download the parts of each territory archive,
+    concatenate them into a single .7z per territory inside the download directory
+    (dump/), then import each geopackage directly from these archives via GDAL
+    /vsi7z/ (no ~140 GB extraction).
     """
     print("=" * 60)
     print("MODE ARCHIVE LOCALE: téléchargement, concaténation, import via /vsi7z/")
     print("=" * 60)
 
-    archive_path = archives_dir / "bdtopo-latest.7z"
-
     if not args.skip_download:
-        # 1. Téléchargement des parties
-        archives_dir.mkdir(parents=True, exist_ok=True)
-        download_urls = args.urls or _get_download_urls_from_page()
-        parts = []
-        for url in download_urls:
-            filename = Path(urlparse(url).path).name
-            dest_path = archives_dir / filename
-            _download_file(url, dest_path)
-            parts.append(dest_path)
-
-        parts = sorted(parts, key=_part_sort_key)
-
-        # 2. Concaténation en une archive mono-volume dans archives/
-        _merge_7z_parts(parts, archive_path)
-
-        if not args.keep_archives:
-            for part in parts:
-                part.unlink()
+        archives = _resolve_archives(args)
     else:
-        if not archive_path.exists():
+        archives = _local_archives(archives_dir) if archives_dir.exists() else []
+        if not archives:
+            print(f"ERROR: aucune archive .7z trouvée dans {archives_dir}", file=sys.stderr)
+            return 1
+
+    config_path = Path(__file__).parent / "bdtopo_update.config.json"
+    table_names = _load_table_names(config_path)
+    all_entries: list[dict] = []
+
+    for archive in archives:
+        label = archive["zone"] or archive["name"]
+        archive_path = archives_dir / archive["name"]
+        print("\n" + "-" * 60)
+        print(f"Archive {label}: {archive_path}")
+        print("-" * 60)
+
+        # 1. Téléchargement des parties
+        parts = archive.get("parts") or _download_archive(archive, archives_dir)
+
+        # 2. Concaténation en une archive mono-volume dans archives/ (/vsi7z/ ne lit
+        # pas les archives multi-volumes)
+        if parts != [archive_path]:
+            _merge_7z_parts(parts, archive_path)
+            if not args.keep_archives:
+                for part in parts:
+                    part.unlink()
+        else:
+            print(f"✓ Archive mono-volume: {archive_path}")
+
+        # 3. Énumération des geopackages cibles dans l'archive
+        entries = _list_archive_gpkgs(archive_path, table_names, archive["zone"])
+
+        if not entries:
             print(
-                f"ERROR: archive concaténée introuvable: {archive_path}",
+                f"ERROR: aucun geopackage cible trouvé dans l'archive {archive_path}",
                 file=sys.stderr,
             )
             return 1
-        print(f"✓ Réutilisation de l'archive existante: {archive_path}")
 
-    # 3. Énumération des geopackages cibles dans l'archive
-    config_path = Path(__file__).parent / "bdtopo_update.config.json"
-    table_names = _load_table_names(config_path)
-    entries = _list_archive_gpkgs(archive_path, table_names)
+        print(f"✓ {len(entries)} table(s) repérée(s) dans l'archive:")
+        for entry in entries:
+            entry["archive"] = archive_path.name
+            print(f"   - {entry['table']}: {entry['path']}")
 
-    if not entries:
-        print(
-            "ERROR: aucun geopackage cible trouvé dans l'archive",
-            file=sys.stderr,
-        )
-        return 1
-
-    print(f"✓ {len(entries)} table(s) repérée(s) dans l'archive:")
-    for entry in entries:
-        print(f"   - {entry['table']}: {entry['path']}")
+        all_entries.extend(entries)
 
     # 4. Écriture du manifest dans archives/
     manifest_path = archives_dir / "bdtopo_manifest.json"
     manifest_path.write_text(
-        json.dumps({"entries": entries}, indent=2), encoding="utf-8"
+        json.dumps({"entries": all_entries}, indent=2), encoding="utf-8"
     )
     print(f"✓ Manifest écrit: {manifest_path}")
 
@@ -1203,13 +1462,12 @@ def _run_local_archive_pipeline(
         args,
         [
             "--archive",
-            str(archive_path),
+            str(archives_dir),
             "--manifest",
             str(manifest_path),
         ],
-        millesime=_extract_millesime_from_paths([entry["path"] for entry in entries]),
+        millesime=_extract_millesime_from_paths([entry["path"] for entry in all_entries]),
     )
-
 
 
 def main() -> int:
@@ -1245,6 +1503,17 @@ def main() -> int:
         "--urls",
         nargs="+",
         help="URLs de téléchargement manuelles (sinon récupérées automatiquement)",
+    )
+    parser.add_argument(
+        "--zones",
+        nargs="+",
+        default=list(BDTOPO_ZONES),
+        choices=list(BDTOPO_ZONES),
+        metavar="ZONE",
+        help=(
+            "Territoires à télécharger (défaut: tous). Codes: "
+            + ", ".join(f"{code} ({label})" for code, label in BDTOPO_ZONES.items())
+        ),
     )
     parser.add_argument(
         "--url",
@@ -1394,10 +1663,7 @@ def main() -> int:
 
         archives_dir.mkdir(parents=True, exist_ok=True)
 
-        if args.urls:
-            download_urls = args.urls
-        else:
-            download_urls = _get_download_urls_from_page()
+        download_urls = [url for archive in _resolve_archives(args) for url in archive["urls"]]
 
         downloaded_parts = []
         for url in download_urls:

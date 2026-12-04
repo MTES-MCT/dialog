@@ -90,3 +90,19 @@ jobs:
           name: test-logfile
           path: var/log/test.log
           retention-days: 7
+
+  # Tests Python des scripts tools/ (BD TOPO...) : réseau, 7z et S3 sont simulés.
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: pip install requests
+
+      - name: Run tools tests
+        run: make test_tools
