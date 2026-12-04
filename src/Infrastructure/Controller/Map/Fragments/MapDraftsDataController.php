@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Controller\Map\Fragments;
 
 use App\Application\DateUtilsInterface;
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Repository\LocationRepositoryInterface;
 use App\Infrastructure\Controller\DTO\MapFilterDTO;
@@ -69,6 +70,7 @@ final class MapDraftsDataController
             RegulationOrderRecordStatusEnum::DRAFT,
             $organizationUuids,
             $dto->displayHeavyGoodsVehicles,
+            CollectivityIdentifier::tryFromParameters($request->query->getString('collectivityType'), $request->query->getString('collectivityCode')),
         );
 
         return $this->jsonResponse($locationsAsGeoJson);
