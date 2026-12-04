@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\RoadGeocodingFailureException;
 use App\Application\Organization\View\MapBboxView;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Infrastructure\Adapter\BdTopoRoadGeocoder;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
+use Doctrine\DBAL\Exception\ConnectionException;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\TestCase;
 
 final class BdTopoRoadGeocoderTest extends TestCase
@@ -34,6 +38,62 @@ final class BdTopoRoadGeocoderTest extends TestCase
             ->willThrowException(new \RuntimeException('Some network error'));
 
         $this->roadGeocoder->computeRoadLine('01234');
+    }
+
+    private static function driverException(string $sqlState): DriverExceptionInterface
+    {
+        return new class($sqlState) extends \Exception implements DriverExceptionInterface {
+            public function __construct(private string $sqlState)
+            {
+                parent::__construct('error');
+            }
+
+            public function getSQLState(): string
+            {
+                return $this->sqlState;
+            }
+        };
+    }
+
+    private function provideUnavailableErrorData(): array
+    {
+        return [
+            'connection refused' => [new ConnectionException(self::driverException('08006'), null), true],
+            'statement timeout' => [new DriverException(self::driverException('57014'), null), true],
+            'invalid geometry' => [new DriverException(self::driverException('XX000'), null), false],
+            'other error' => [new \RuntimeException('oops'), false],
+        ];
+    }
+
+    /**
+     * @dataProvider provideUnavailableErrorData
+     */
+    public function testComputeRoadLineDistinguishesOutageFromQueryError(\Exception $error, bool $isUnavailable): void
+    {
+        $this->conn
+            ->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willThrowException($error);
+
+        try {
+            $this->roadGeocoder->computeRoadLine('01234');
+            $this->fail('Expected exception');
+        } catch (GeocodingFailureException $e) {
+            $this->assertSame($isUnavailable, $e instanceof GeocodingUnavailableException);
+            $this->assertSame($error, $e->getPrevious());
+        }
+    }
+
+    public function testComputeRoadConnectionErrorIsUnavailable(): void
+    {
+        $this->expectException(GeocodingUnavailableException::class);
+
+        $this->conn
+            ->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willThrowException(new ConnectionException(self::driverException('08006'), null));
+
+        $this->roadGeocoder->computeRoad(RoadTypeEnum::DEPARTMENTAL_ROAD->value, 'Ardennes', 'D32');
     }
 
     public function testFindCityBboxUnexpectedError(): void

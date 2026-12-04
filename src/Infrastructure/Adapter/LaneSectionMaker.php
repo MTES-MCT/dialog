@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\GeocoderInterface;
@@ -60,7 +61,7 @@ final class LaneSectionMaker implements LaneSectionMakerInterface
             // La géométrie est toujours calculée de A vers B, quel que soit le sens de circulation :
             // le sens reste une métadonnée (colonne direction) que les exports interprètent.
             return $this->lineSectionMaker->computeSection($fullLaneGeometry, $fromCoords, $toCoords);
-        } catch (IntersectionGeocodingFailureException $exc) {
+        } catch (IntersectionGeocodingFailureException|GeocodingUnavailableException $exc) {
             throw $exc;
         } catch (GeocodingFailureException $exc) {
             throw new LaneGeocodingFailureException(previous: $exc);
