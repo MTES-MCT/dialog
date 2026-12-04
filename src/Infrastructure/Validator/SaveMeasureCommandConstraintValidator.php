@@ -91,6 +91,15 @@ final class SaveMeasureCommandConstraintValidator extends ConstraintValidator
                 ->atPath('vehicleSet.restrictedTypes')
                 ->addViolation();
         }
+
+        // Seules les dérogations propres aux ZFE sont admises : les autres se décrivent dans « Autres »
+        $otherExemptions = array_diff(VehicleTypeEnum::exemptedValues(), array_column(VehicleTypeEnum::zfeExemptedCases(), 'value'));
+
+        if (array_intersect($vehicleSet->exemptedTypes, $otherExemptions)) {
+            $this->context->buildViolation('measure.vehicle_set.error.zfe_exempted_types')
+                ->atPath('vehicleSet.exemptedTypes')
+                ->addViolation();
+        }
     }
 
     /**

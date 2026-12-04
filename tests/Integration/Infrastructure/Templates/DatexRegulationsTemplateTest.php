@@ -189,6 +189,38 @@ final class DatexRegulationsTemplateTest extends KernelTestCase
         $this->assertSame(1.0, $xpath->evaluate('count(tro:conditions[tro:negate="true"])', $conditionSets->item(1)));
     }
 
+    public function testZfeExemptions(): void
+    {
+        $xml = $this->render(
+            [
+                new DatexVehicleConditionView(CritairEnum::CRITAIR_5->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::MILITARY->value, isExempted: true),
+                new DatexVehicleConditionView(VehicleTypeEnum::EMERGENCY_SERVICES->value, isExempted: true),
+                new DatexVehicleConditionView(VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT->value, isExempted: true),
+                new DatexVehicleConditionView(VehicleTypeEnum::DISABLED_WITH_PERMIT->value, isExempted: true),
+                new DatexVehicleConditionView(VehicleTypeEnum::ZFE_PASS->value, isExempted: true),
+            ],
+            isZfe: true,
+        );
+
+        // Tous les codes exposés doivent exister dans les énumérations DATEX II
+        $this->assertSchemaValid($xml);
+
+        $xpath = $this->createXPath($xml);
+        $exemptedSet = $xpath->query('//tro:trafficRegulation/tro:condition/tro:conditions[tro:operator="and"][tro:conditions/tro:negate="true"]')->item(0);
+        $this->assertSame(5.0, $xpath->evaluate('count(tro:conditions[tro:negate="true"])', $exemptedSet));
+        $this->assertSame(
+            ['military', 'emergencyServices'],
+            array_map(fn (\DOMNode $node) => $node->textContent, iterator_to_array($xpath->query('.//com:vehicleUsage', $exemptedSet))),
+        );
+        $this->assertSame('disabledWithPermit', $xpath->evaluate('string(.//tro:driverCharacteristicsType)', $exemptedSet));
+        // Sans équivalent DATEX II : exposés en texte libre
+        $this->assertSame(
+            ['Transports en commun à faibles émissions', 'Pass ZFE'],
+            array_map(fn (\DOMNode $node) => $node->textContent, iterator_to_array($xpath->query('.//*[local-name()="otherVehicleType"]', $exemptedSet))),
+        );
+    }
+
     public function testZfeWithCritairOnlyKeepsASingleSet(): void
     {
         // Sans catégorie de véhicules, la mesure vise toutes les catégories : il n'y a rien à cumuler
