@@ -14,6 +14,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 final class LoadFrCollectivitiesCommandTest extends KernelTestCase
 {
@@ -85,6 +86,23 @@ final class LoadFrCollectivitiesCommandTest extends KernelTestCase
         $commandTester->assertCommandIsSuccessful();
         $this->assertSame([], $requestedUrls);
         $this->assertStringContainsString('already loaded', $commandTester->getDisplay());
+    }
+
+    public function testDownloadErrorRemovesTemporaryFile(): void
+    {
+        $tempFilesPattern = sys_get_temp_dir() . '/fr_collectivities_*';
+        $tempFilesBefore = glob($tempFilesPattern);
+        $httpClient = new MockHttpClient(new MockResponse('', ['error' => 'Network failure']));
+        $commandTester = new CommandTester(new LoadFrCollectivitiesCommand($httpClient, $this->collectivityRepository, new GeoJsonFeatureStreamReader()));
+
+        try {
+            $commandTester->execute(['--type' => ['epci']]);
+            $this->fail('Expected a transport exception');
+        } catch (TransportExceptionInterface $exception) {
+            $this->assertStringContainsString('Network failure', $exception->getMessage());
+        }
+
+        $this->assertSame($tempFilesBefore, glob($tempFilesPattern));
     }
 
     public function testRejectsUnknownType(): void
