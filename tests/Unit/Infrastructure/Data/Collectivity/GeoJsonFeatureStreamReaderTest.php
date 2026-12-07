@@ -53,4 +53,38 @@ final class GeoJsonFeatureStreamReaderTest extends TestCase
     {
         $this->assertSame([], $this->read('{"type":"FeatureCollection","features":[]}', 4));
     }
+
+    public function testThrowsWhenStreamCannotBeRead(): void
+    {
+        $wrapper = new class {
+            public $context;
+
+            public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+            {
+                return true;
+            }
+
+            public function stream_read(int $count): false
+            {
+                return false;
+            }
+
+            public function stream_eof(): bool
+            {
+                return false;
+            }
+        };
+        stream_wrapper_register('geojsonfailing', $wrapper::class);
+
+        try {
+            $stream = fopen('geojsonfailing://features', 'r');
+
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Could not read GeoJSON stream');
+
+            iterator_to_array((new GeoJsonFeatureStreamReader())->read($stream));
+        } finally {
+            stream_wrapper_unregister('geojsonfailing');
+        }
+    }
 }
