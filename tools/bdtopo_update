@@ -165,13 +165,21 @@ def _build_manifest_items(
 def _build_local_archive_items(
     archive: "LocalArchive", tables_by_name: dict
 ) -> list[dict]:
-    """Build the list of geopackages to import from a local single-volume .7z archive.
+    """Build the list of geopackages to import from local single-volume .7z archives.
 
     Each source uses GDAL's /vsi7z/ virtual filesystem to read the target geopackage
-    directly inside the concatenated 7z archive, without any local extraction. The
-    archive's directory is mounted into the container as /home/data.
+    directly inside the concatenated 7z archive, without any local extraction.
+    `archive_path` is either a single archive, or a directory holding the archives
+    referenced by the `archive` key of each manifest entry (one archive per
+    territory). That directory is mounted into the container as /home/data.
     """
-    container_archive = f"/home/data/{archive.archive_path.name}"
+    if archive.archive_path.is_dir():
+        archives_dir = archive.archive_path
+        default_archive = None
+    else:
+        archives_dir = archive.archive_path.parent
+        default_archive = archive.archive_path.name
+
     items = []
 
     for entry in archive.entries:
@@ -180,12 +188,20 @@ def _build_local_archive_items(
         if table is None:
             continue
 
-        source = f"/vsi7z/{container_archive}/{entry['path']}"
+        archive_name = entry.get("archive") or default_archive
+        if archive_name is None:
+            print(
+                f"ERROR: no archive for {entry['path']} (missing 'archive' key in manifest)",
+                file=sys.stderr,
+            )
+            return []
+
+        source = f"/vsi7z//home/data/{archive_name}/{entry['path']}"
         items.append(
             {
                 "table": table,
                 "source": source,
-                "volume": (str(archive.archive_path.parent), "/home/data"),
+                "volume": (str(archives_dir), "/home/data"),
                 "size": entry.get("size"),
                 "display": source,
             }
@@ -453,7 +469,8 @@ if __name__ == "__main__":
         default=None,
         help=(
             "Import directly from a local single-volume .7z archive via GDAL /vsi7z/ "
-            "(no local extraction). Requires --manifest."
+            "(no local extraction), or from a directory holding the archives referenced "
+            "by the 'archive' key of the manifest entries. Requires --manifest."
         ),
     )
     parser.add_argument(
