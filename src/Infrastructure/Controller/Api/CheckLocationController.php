@@ -54,7 +54,7 @@ final class CheckLocationController
             example: [
                 'roadType' => 'lane',
                 'namedStreet' => [
-                    'cityCode' => '60560',
+                    'cityCode' => '60482',
                     'cityLabel' => 'Orry-La-Ville',
                     'roadName' => 'Rue de Sylvie',
                     'direction' => 'BOTH',
