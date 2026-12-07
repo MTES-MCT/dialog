@@ -75,11 +75,6 @@ final class LoadFrCollectivitiesCommand extends Command
 
             try {
                 $stream = fopen('compress.zlib://' . $file, 'r');
-
-                if ($stream === false) {
-                    throw new \RuntimeException(\sprintf('Could not open %s', $url));
-                }
-
                 $count = $this->collectivityRepository->replaceAllFromGeoJSONFeatures($typeEnum, $this->featureReader->read($stream));
                 fclose($stream);
             } finally {

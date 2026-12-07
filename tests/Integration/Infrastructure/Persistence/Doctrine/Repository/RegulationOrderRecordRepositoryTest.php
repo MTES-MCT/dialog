@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Persistence\Doctrine\Repository;
 
+use App\Application\Regulation\Query\GetRegulationOrdersForApiQuery;
+use App\Domain\Country\France\CollectivityIdentifier;
+use App\Domain\Country\France\Enum\CollectivityTypeEnum;
+use App\Domain\Country\France\Repository\CollectivityRepositoryInterface;
 use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\OrganizationFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
@@ -82,5 +86,31 @@ final class RegulationOrderRecordRepositoryTest extends AbstractWebTestCase
     public function testFindLatestRegulationsWithoutOrganizations(): void
     {
         $this->assertSame([], $this->repository->findLatestRegulations([], 4));
+    }
+
+    public function testFindUuidsForApiWithCollectivityWithoutRegulations(): void
+    {
+        // Collectivité éloignée des arrêtés des fixtures (Corse).
+        static::getContainer()->get(CollectivityRepositoryInterface::class)->replaceAllFromGeoJSONFeatures(
+            CollectivityTypeEnum::EPCI,
+            [json_encode([
+                'type' => 'Feature',
+                'properties' => ['code' => '200066793', 'nom' => 'Corse'],
+                'geometry' => ['type' => 'Polygon', 'coordinates' => [[[8.5, 41.5], [9.5, 41.5], [9.5, 43.0], [8.5, 43.0], [8.5, 41.5]]]],
+            ])],
+        );
+
+        $uuids = $this->repository->findUuidsForApi(
+            GetRegulationOrdersForApiQuery::STATUS_ALL,
+            null,
+            new CollectivityIdentifier(CollectivityTypeEnum::EPCI, '200066793'),
+            null,
+            null,
+            null,
+            null,
+            new \DateTimeImmutable('2023-06-09'),
+        );
+
+        $this->assertSame([], $uuids);
     }
 }
