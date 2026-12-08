@@ -82,5 +82,7 @@ interface RegulationOrderRecordRepositoryInterface
 
     public function findAllForMetabaseExport(): array;
 
+    public function findAllMeasuresForMetabaseExport(): array;
+
     public function detach(RegulationOrderRecord $regulationOrderRecord): void;
 }
