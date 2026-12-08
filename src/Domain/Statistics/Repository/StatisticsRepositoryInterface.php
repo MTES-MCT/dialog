@@ -14,5 +14,7 @@ interface StatisticsRepositoryInterface
 
     public function addRegulationOrderRecordsExtractStatistics(\DateTimeImmutable $now): void;
 
+    public function addMeasuresExtractStatistics(\DateTimeImmutable $now): void;
+
     public function addApiUsageStatistics(\DateTimeImmutable $now): void;
 }

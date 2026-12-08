@@ -84,6 +84,30 @@ final class RunMetabaseExportCommandTest extends KernelTestCase
             array_keys($rorRows[0]),
         );
 
+        // Check measures extract
+        $measureRows = $metabaseConnection->fetchAllAssociative('SELECT * FROM analytics_measure');
+        $this->assertGreaterThanOrEqual(1, \count($measureRows));
+        $this->assertEqualsCanonicalizing(
+            ['id', 'uploaded_at', 'record_uuid', 'measure_uuid', 'type', 'max_speed', 'all_vehicles', 'restricted_types', 'exempted_types', 'heavyweight_max_weight'],
+            array_keys($measureRows[0]),
+        );
+        $rorRecordUuids = array_column($rorRows, 'record_uuid');
+        foreach ($measureRows as $row) {
+            $this->assertSame($executionDate, $row['uploaded_at']);
+            $this->assertContains($row['record_uuid'], $rorRecordUuids);
+            $this->assertSame(null === $row['restricted_types'], $row['all_vehicles']);
+        }
+        $heavyGoodsRows = array_filter($measureRows, fn (array $row) => null !== $row['heavyweight_max_weight']);
+        $this->assertNotEmpty($heavyGoodsRows);
+        foreach ($heavyGoodsRows as $row) {
+            $this->assertStringContainsString('heavyGoodsVehicle', $row['restricted_types']);
+        }
+        $speedRows = array_filter($measureRows, fn (array $row) => 'speedLimitation' === $row['type']);
+        $this->assertNotEmpty($speedRows);
+        foreach ($speedRows as $row) {
+            $this->assertNotNull($row['max_speed']);
+        }
+
         // Execute again to test for uuid conflicts
         $commandTester->execute([]);
         $commandTester->assertCommandIsSuccessful();

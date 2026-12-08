@@ -30,6 +30,30 @@ Lancez ensuite `make console CMD="app:metabase:export"`. Cela aura pour effet de
 
 La visualisation des graphiques Metabase à partir de ces données n'est pas possible, mais vous pourrez au moins explorer les données brutes dans les tables commençant par `analytics_`.
 
+### Table `analytics_measure`
+
+Une ligne par mesure d'arrêté (hors organisation DiaLog), à joindre avec `analytics_regulation_order_record` sur `record_uuid` et `uploaded_at` (qui contient notamment l'objet de l'arrêté : `subject`).
+
+| Colonne | Description |
+|---|---|
+| `type` | Type de mesure (`noEntry`, `speedLimitation`, `alternateRoad`, ...) |
+| `max_speed` | Vitesse maximale (km/h), pour les limitations de vitesse |
+| `all_vehicles` | `true` si la mesure concerne tous les véhicules |
+| `restricted_types` | Types de véhicules concernés, séparés par des virgules (ex : `heavyGoodsVehicle,dimensions`) |
+| `exempted_types` | Types de véhicules exemptés, séparés par des virgules |
+| `heavyweight_max_weight` | Poids maximal (tonnes) pour les poids lourds (PTAC) |
+
+Exemple : nombre d'arrêtés PTAC +3,5 tonnes par type de mesure :
+
+```sql
+SELECT m.type, COUNT(DISTINCT m.record_uuid)
+FROM analytics_measure m
+WHERE m.uploaded_at = (SELECT MAX(uploaded_at) FROM analytics_measure)
+  AND m.restricted_types LIKE '%heavyGoodsVehicle%'
+  AND m.heavyweight_max_weight >= 3.5
+GROUP BY m.type;
+```
+
 ### Configuration de la GitHub Action
 
 La configuration de la GitHub Action passe par diverses variables d'environnement listées ci-dessous :
