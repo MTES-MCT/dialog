@@ -856,6 +856,36 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $this->assertStringStartsWith('La géolocalisation de la voie entre ces points a échoué', $crawler->filter('#measure_form_locations_0_namedStreet_fromPointType_error')->text());
     }
 
+    public function testAddLaneWithGeocodingOutage(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_PERMANENT . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+
+        $saveButton = $crawler->selectButton('Valider');
+        $form = $saveButton->form();
+
+        $values = $form->getPhpValues();
+        $values['measure_form']['type'] = 'noEntry';
+        $values['measure_form']['vehicleSet']['allVehicles'] = 'yes';
+        $values['measure_form']['locations'][0]['roadType'] = 'lane';
+        $values['measure_form']['locations'][0]['namedStreet']['roadType'] = 'lane';
+        $values['measure_form']['locations'][0]['namedStreet']['cityCode'] = '44195';
+        $values['measure_form']['locations'][0]['namedStreet']['cityLabel'] = 'Savenay (44260)';
+        $values['measure_form']['locations'][0]['namedStreet']['roadBanId'] = '44195_0137';
+        $values['measure_form']['locations'][0]['namedStreet']['roadName'] = 'Route du Grand Brossais';
+        unset($values['measure_form']['locations'][0]['namedStreet']['isEntireStreet']);
+        $values['measure_form']['locations'][0]['namedStreet']['fromHouseNumber'] = '503'; // Mock simulates an API Adresse outage
+        $values['measure_form']['locations'][0]['namedStreet']['toHouseNumber'] = '37bis';
+        $values['measure_form']['locations'][0]['namedStreet']['direction'] = DirectionEnum::BOTH->value;
+        $values['measure_form']['periods'][0]['startDate'] = '2023-10-30';
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $crawler->filter('#measure_form_locations_0_namedStreet_roadName_error')->text());
+    }
+
     private function provideTestAddNumberedRoad(): array
     {
         return [

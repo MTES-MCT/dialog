@@ -327,6 +327,33 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertStringStartsWith('Cette adresse n’est pas reconnue. Vérifier le nom de la voie, et les numéros de début et fin.', $crawler->filter('#' . $formName . '_locations_0_namedStreet_roadName_error')->text());
     }
 
+    public function testGeocodingOutage(): void
+    {
+        $client = $this->login();
+        $formName = 'measure_form_' . MeasureFixture::UUID_TYPICAL;
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_TYPICAL . '/measure/' . MeasureFixture::UUID_TYPICAL . '/form');
+        $this->assertResponseStatusCodeSame(200);
+
+        $saveButton = $crawler->selectButton('Valider');
+        $form = $saveButton->form();
+        $values = $form->getPhpValues();
+        $values[$formName]['locations'][0]['namedStreet']['roadType'] = 'lane';
+        $values[$formName]['locations'][0]['namedStreet']['cityCode'] = '44195';
+        $values[$formName]['locations'][0]['namedStreet']['cityLabel'] = 'Savenay (44260)';
+        $values[$formName]['locations'][0]['namedStreet']['roadBanId'] = '44195_0137';
+        $values[$formName]['locations'][0]['namedStreet']['roadName'] = 'Route du Grand Brossais';
+        unset($values[$formName]['locations'][0]['namedStreet']['isEntireStreet']);
+        $values[$formName]['locations'][0]['namedStreet']['fromHouseNumber'] = '503'; // Mock simulates an API Adresse outage
+        $values[$formName]['locations'][0]['namedStreet']['toHouseNumber'] = '37bis';
+        // Road name is initially empty because its choices are managed via client-side JS. Need to set it back for the test.
+        $values[$formName]['locations'][2]['namedStreet']['fromRoadName'] = 'Allée Isabeau';
+        $values[$formName]['locations'][2]['namedStreet']['toRoadName'] = 'Avenue Du Cimetière';
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $crawler->filter('#' . $formName . '_locations_0_namedStreet_roadName_error')->text());
+    }
+
     public function testLaneWithBlankHouseNumbers(): void
     {
         $client = $this->login();

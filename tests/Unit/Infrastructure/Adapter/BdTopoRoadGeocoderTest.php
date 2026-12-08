@@ -96,6 +96,57 @@ final class BdTopoRoadGeocoderTest extends TestCase
         $this->roadGeocoder->computeRoad(RoadTypeEnum::DEPARTMENTAL_ROAD->value, 'Ardennes', 'D32');
     }
 
+    public function testComputeRoadLineFallbackQueryUnavailable(): void
+    {
+        $this->expectException(GeocodingUnavailableException::class);
+
+        $this->conn
+            ->expects(self::exactly(2))
+            ->method('fetchAllAssociative')
+            ->willReturnOnConsecutiveCalls(
+                [],
+                $this->throwException(new ConnectionException(self::driverException('08006'), null)),
+            );
+
+        $this->roadGeocoder->computeRoadLine('01234');
+    }
+
+    public function testComputeCityGeometryUnexpectedError(): void
+    {
+        $this->expectException(GeocodingFailureException::class);
+
+        $this->conn
+            ->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willThrowException(new \RuntimeException('Some network error'));
+
+        $this->roadGeocoder->computeCityGeometry('59606');
+    }
+
+    public function testSubtractGeometriesUnexpectedError(): void
+    {
+        $this->expectException(GeocodingFailureException::class);
+
+        $this->conn
+            ->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willThrowException(new \RuntimeException('Some network error'));
+
+        $this->roadGeocoder->subtractGeometries('{"type":"Point"}', ['{"type":"Point"}']);
+    }
+
+    public function testFindSidesUnexpectedError(): void
+    {
+        $this->expectException(GeocodingFailureException::class);
+
+        $this->conn
+            ->expects(self::once())
+            ->method('fetchAllAssociative')
+            ->willThrowException(new \RuntimeException('Some network error'));
+
+        $this->roadGeocoder->findSides('Ardennes', 'D32', null, '1');
+    }
+
     public function testFindCityBboxUnexpectedError(): void
     {
         $this->expectException(GeocodingFailureException::class);
