@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingAddressNotFoundException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Infrastructure\Adapter\APIAdresseGeocoder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -39,28 +40,45 @@ final class APIAdresseGeocoderTest extends TestCase
     private function provideStatusErrorData(): array
     {
         return [
-            [503, '/requesting https:\/\/.*: server error: HTTP 503$/'],
+            [503, '/requesting https:\/\/.*: server error: HTTP 503$/', GeocodingUnavailableException::class],
+            [429, '/requesting https:\/\/.*: server error: HTTP 429$/', GeocodingUnavailableException::class],
             // This could happen if API Adresse is updated or if we use wrong parameters.
-            [400, '/requesting https:\/\/.*: client error: HTTP 400$/'],
+            [400, '/requesting https:\/\/.*: client error: HTTP 400$/', GeocodingFailureException::class],
             // These cases shouldn't happen because API Adresse does not require authentication
             // and shouldn't mess with redirects.
             // But let's handle and test them too.
-            [401, '/requesting https:\/\/.*: client error: HTTP 401$/'],
-            [403, '/requesting https:\/\/.*: client error: HTTP 403$/'],
-            [303, '/requesting https:\/\/.*: too many redirects: HTTP 303$/'],
+            [401, '/requesting https:\/\/.*: client error: HTTP 401$/', GeocodingFailureException::class],
+            [403, '/requesting https:\/\/.*: client error: HTTP 403$/', GeocodingFailureException::class],
+            [303, '/requesting https:\/\/.*: too many redirects: HTTP 303$/', GeocodingUnavailableException::class],
         ];
     }
 
     /**
      * @dataProvider provideStatusErrorData
      */
-    public function testComputeCoordinatesStatusError(int $statusCode, string $pattern): void
+    public function testComputeCoordinatesStatusError(int $statusCode, string $pattern, string $exception): void
     {
-        $this->expectException(GeocodingFailureException::class);
-        $this->expectExceptionMessageMatches($pattern);
-
         $response = new MockResponse('...', ['http_code' => $statusCode]);
         $http = new MockHttpClient([$response]);
+
+        $geocoder = new APIAdresseGeocoder($http);
+
+        try {
+            $geocoder->computeCoordinates($this->address, $this->cityCode);
+            $this->fail('Expected exception');
+        } catch (GeocodingFailureException $e) {
+            $this->assertSame($exception, $e::class);
+            $this->assertMatchesRegularExpression($pattern, $e->getMessage());
+        }
+    }
+
+    public function testComputeCoordinatesTransportError(): void
+    {
+        $this->expectException(GeocodingUnavailableException::class);
+        $this->expectExceptionMessageMatches('/^requesting https:\/\/.*: transport error: /');
+
+        $response = new MockResponse('', ['error' => 'Connection refused']);
+        $http = new MockHttpClient([$response], 'https://testserver');
 
         $geocoder = new APIAdresseGeocoder($http);
         $geocoder->computeCoordinates($this->address, $this->cityCode);
@@ -69,12 +87,12 @@ final class APIAdresseGeocoderTest extends TestCase
     private function provideDecodeErrorData(): array
     {
         return [
-            ['{"features": }', '/^requesting https:\/\/.*: invalid json: .*$/', GeocodingFailureException::class],
-            ['{}', '/^requesting https:\/\/.*: key error: features$/', GeocodingFailureException::class],
+            ['{"features": }', '/^requesting https:\/\/.*: invalid json: .*$/', GeocodingUnavailableException::class],
+            ['{}', '/^requesting https:\/\/.*: key error: features$/', GeocodingUnavailableException::class],
             ['{"features": []}', '/requesting https:\/\/.*: address not found$/', GeocodingAddressNotFoundException::class],
-            ['{"features": [{}]}', '/^requesting https:\/\/.*: key error: geometry$/', GeocodingFailureException::class],
-            ['{"features": [{"geometry": {}}]}', '/^requesting https:\/\/.*: key error: coordinates$/', GeocodingFailureException::class],
-            ['{"features": [{"geometry": {"coordinates": [42]}}]}', '/^requesting https:\/\/.*: expected 2 coordinates, got 1$/', GeocodingFailureException::class],
+            ['{"features": [{}]}', '/^requesting https:\/\/.*: key error: geometry$/', GeocodingUnavailableException::class],
+            ['{"features": [{"geometry": {}}]}', '/^requesting https:\/\/.*: key error: coordinates$/', GeocodingUnavailableException::class],
+            ['{"features": [{"geometry": {"coordinates": [42]}}]}', '/^requesting https:\/\/.*: expected 2 coordinates, got 1$/', GeocodingUnavailableException::class],
         ];
     }
 

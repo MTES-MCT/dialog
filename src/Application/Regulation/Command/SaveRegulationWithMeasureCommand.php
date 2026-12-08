@@ -15,6 +15,10 @@ final class SaveRegulationWithMeasureCommand implements CommandInterface
         public RegulationOrderRecordStatusEnum $status,
         /** @var SaveMeasureDTO[] */
         public ?array $measureDtos,
+        /** Mesures telles qu'envoyées dans la requête, conservées pour exposer les localisations rejetées */
+        public array $rawMeasures = [],
+        /** Si vrai, les localisations rejetées n'empêchent pas l'intégration des autres */
+        public bool $acceptWithErrors = false,
     ) {
     }
 }
