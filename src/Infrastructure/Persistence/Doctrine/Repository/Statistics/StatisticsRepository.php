@@ -115,10 +115,11 @@ final class StatisticsRepository implements StatisticsRepositoryInterface
 
         $regulationOrderUuids = array_unique(array_column($rows, 'regulation_order_uuid'));
         $publicationDates = $this->regulationOrderHistoryRepository->findPublicationDatesByRegulationOrderUuids($regulationOrderUuids);
+        $measuresByRecord = $this->getMeasuresDataByRecordUuid();
 
         $stmt = $this->metabaseConnection->prepare(
-            'INSERT INTO analytics_regulation_order_record(id, uploaded_at, record_uuid, organization_uuid, status, category, subject, source, created_at, publication_date, start_date, end_date, is_permanent, validity_status)
-            VALUES (uuid_generate_v4(), (:uploadedAt)::timestamp(0), :recordUuid, :organizationUuid, :status, :category, :subject, :source, (:createdAt)::timestamp(0), :publicationDate, :startDate, :endDate, :isPermanent, :validityStatus)',
+            'INSERT INTO analytics_regulation_order_record(id, uploaded_at, record_uuid, organization_uuid, status, category, subject, source, created_at, publication_date, start_date, end_date, is_permanent, validity_status, measure_types, max_speeds, all_vehicles, restricted_types, exempted_types, heavyweight_max_weights)
+            VALUES (uuid_generate_v4(), (:uploadedAt)::timestamp(0), :recordUuid, :organizationUuid, :status, :category, :subject, :source, (:createdAt)::timestamp(0), :publicationDate, :startDate, :endDate, :isPermanent, :validityStatus, :measureTypes, :maxSpeeds, :allVehicles, :restrictedTypes, :exemptedTypes, :heavyweightMaxWeights)',
         );
 
         $nowTs = $now->getTimestamp();
@@ -147,37 +148,65 @@ final class StatisticsRepository implements StatisticsRepositoryInterface
             $stmt->bindValue('endDate', $endDate);
             $stmt->bindValue('isPermanent', (bool) $isPermanent, ParameterType::BOOLEAN);
             $stmt->bindValue('validityStatus', $validityStatus);
+
+            $measures = $measuresByRecord[$row['record_uuid']] ?? null;
+            $stmt->bindValue('measureTypes', $measures['measure_types'] ?? null);
+            $stmt->bindValue('maxSpeeds', $measures['max_speeds'] ?? null);
+            $stmt->bindValue('allVehicles', $measures['all_vehicles'] ?? null, null === $measures ? ParameterType::NULL : ParameterType::BOOLEAN);
+            $stmt->bindValue('restrictedTypes', $measures['restricted_types'] ?? null);
+            $stmt->bindValue('exemptedTypes', $measures['exempted_types'] ?? null);
+            $stmt->bindValue('heavyweightMaxWeights', $measures['heavyweight_max_weights'] ?? null);
             $stmt->executeStatement();
         }
     }
 
-    public function addMeasuresExtractStatistics(\DateTimeImmutable $now): void
+    /**
+     * Agrège les mesures par arrêté : valeurs distinctes triées, séparées par des virgules.
+     */
+    private function getMeasuresDataByRecordUuid(): array
     {
-        // Une ligne par mesure, rattachée à l'arrêté via record_uuid (jointure avec analytics_regulation_order_record sur record_uuid + uploaded_at).
-        $rows = $this->regulationOrderRecordRepository->findAllMeasuresForMetabaseExport();
+        $measuresByRecord = [];
 
-        if (0 === \count($rows)) {
-            return;
+        foreach ($this->regulationOrderRecordRepository->findAllMeasuresForMetabaseExport() as $row) {
+            $data = $measuresByRecord[$row['record_uuid']] ?? [
+                'measure_types' => [],
+                'max_speeds' => [],
+                'all_vehicles' => false,
+                'restricted_types' => [],
+                'exempted_types' => [],
+                'heavyweight_max_weights' => [],
+            ];
+
+            $data['measure_types'][] = $row['measure_type'];
+            if (null !== $row['max_speed']) {
+                $data['max_speeds'][] = (int) $row['max_speed'];
+            }
+            // Same rule as in SaveVehicleSetCommand: no restricted type means all vehicles
+            $data['all_vehicles'] = $data['all_vehicles'] || empty($row['restricted_types']);
+            array_push($data['restricted_types'], ...$row['restricted_types']);
+            array_push($data['exempted_types'], ...$row['exempted_types']);
+            if (null !== $row['heavyweight_max_weight']) {
+                $data['heavyweight_max_weights'][] = (float) $row['heavyweight_max_weight'];
+            }
+
+            $measuresByRecord[$row['record_uuid']] = $data;
         }
 
-        $stmt = $this->metabaseConnection->prepare(
-            'INSERT INTO analytics_measure(id, uploaded_at, record_uuid, measure_uuid, type, max_speed, all_vehicles, restricted_types, exempted_types, heavyweight_max_weight)
-            VALUES (uuid_generate_v4(), (:uploadedAt)::timestamp(0), :recordUuid, :measureUuid, :type, :maxSpeed, :allVehicles, :restrictedTypes, :exemptedTypes, :heavyweightMaxWeight)',
-        );
+        $join = static function (array $values): ?string {
+            $values = array_unique($values);
+            sort($values);
 
-        $uploadedAt = $now->format(\DateTimeInterface::ATOM);
-        foreach ($rows as $row) {
-            $stmt->bindValue('uploadedAt', $uploadedAt);
-            $stmt->bindValue('recordUuid', $row['record_uuid']);
-            $stmt->bindValue('measureUuid', $row['measure_uuid']);
-            $stmt->bindValue('type', $row['measure_type']);
-            $stmt->bindValue('maxSpeed', $row['max_speed'], null === $row['max_speed'] ? ParameterType::NULL : ParameterType::INTEGER);
-            $stmt->bindValue('allVehicles', $row['all_vehicles'], ParameterType::BOOLEAN);
-            $stmt->bindValue('restrictedTypes', $row['restricted_types']);
-            $stmt->bindValue('exemptedTypes', $row['exempted_types']);
-            $stmt->bindValue('heavyweightMaxWeight', null === $row['heavyweight_max_weight'] ? null : (string) $row['heavyweight_max_weight']);
-            $stmt->executeStatement();
-        }
+            return $values ? implode(',', $values) : null;
+        };
+
+        return array_map(fn (array $data): array => [
+            'measure_types' => $join($data['measure_types']),
+            'max_speeds' => $join($data['max_speeds']),
+            'all_vehicles' => $data['all_vehicles'],
+            'restricted_types' => $join($data['restricted_types']),
+            'exempted_types' => $join($data['exempted_types']),
+            'heavyweight_max_weights' => $join($data['heavyweight_max_weights']),
+        ], $measuresByRecord);
     }
 
     public function addApiUsageStatistics(\DateTimeImmutable $now): void
