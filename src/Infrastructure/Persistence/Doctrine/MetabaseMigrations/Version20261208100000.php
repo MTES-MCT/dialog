@@ -11,45 +11,32 @@ final class Version20261208100000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Create analytics_measure table for measures extract (type, max speed, vehicles)';
+        return 'Add measures data (types, max speeds, vehicles) to analytics_regulation_order_record';
     }
 
     public function up(Schema $schema): void
     {
         $this->addSql(
-            'CREATE TABLE IF NOT EXISTS analytics_measure (
-                id UUID NOT NULL,
-                uploaded_at TIMESTAMP(0) NOT NULL,
-                record_uuid UUID NOT NULL,
-                measure_uuid UUID NOT NULL,
-                type VARCHAR(17) NOT NULL,
-                max_speed INTEGER,
-                all_vehicles BOOLEAN NOT NULL,
-                restricted_types TEXT,
-                exempted_types TEXT,
-                heavyweight_max_weight DOUBLE PRECISION,
-                PRIMARY KEY(id)
-            );',
-        );
-
-        $this->addSql(
-            'CREATE INDEX IF NOT EXISTS idx_analytics_measure_uploaded_at
-            ON analytics_measure (uploaded_at);',
-        );
-
-        $this->addSql(
-            'CREATE INDEX IF NOT EXISTS idx_analytics_measure_record_uuid
-            ON analytics_measure (record_uuid);',
-        );
-
-        $this->addSql(
-            'CREATE INDEX IF NOT EXISTS idx_analytics_measure_type
-            ON analytics_measure (type);',
+            'ALTER TABLE analytics_regulation_order_record
+                ADD COLUMN IF NOT EXISTS measure_types TEXT,
+                ADD COLUMN IF NOT EXISTS max_speeds TEXT,
+                ADD COLUMN IF NOT EXISTS all_vehicles BOOLEAN,
+                ADD COLUMN IF NOT EXISTS restricted_types TEXT,
+                ADD COLUMN IF NOT EXISTS exempted_types TEXT,
+                ADD COLUMN IF NOT EXISTS heavyweight_max_weights TEXT;',
         );
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('DROP TABLE IF EXISTS analytics_measure');
+        $this->addSql(
+            'ALTER TABLE analytics_regulation_order_record
+                DROP COLUMN IF EXISTS measure_types,
+                DROP COLUMN IF EXISTS max_speeds,
+                DROP COLUMN IF EXISTS all_vehicles,
+                DROP COLUMN IF EXISTS restricted_types,
+                DROP COLUMN IF EXISTS exempted_types,
+                DROP COLUMN IF EXISTS heavyweight_max_weights;',
+        );
     }
 }

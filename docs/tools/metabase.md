@@ -30,28 +30,29 @@ Lancez ensuite `make console CMD="app:metabase:export"`. Cela aura pour effet de
 
 La visualisation des graphiques Metabase à partir de ces données n'est pas possible, mais vous pourrez au moins explorer les données brutes dans les tables commençant par `analytics_`.
 
-### Table `analytics_measure`
+### Données des mesures dans `analytics_regulation_order_record`
 
-Une ligne par mesure d'arrêté (hors organisation DiaLog), à joindre avec `analytics_regulation_order_record` sur `record_uuid` et `uploaded_at` (qui contient notamment l'objet de l'arrêté : `subject`).
+La table `analytics_regulation_order_record` contient une ligne par arrêté (hors organisation DiaLog), avec notamment l'objet de l'arrêté (`subject`). Les données des mesures y sont agrégées : chaque colonne ci-dessous contient les valeurs distinctes de l'ensemble des mesures de l'arrêté, triées et séparées par des virgules.
 
 | Colonne | Description |
 |---|---|
-| `type` | Type de mesure (`noEntry`, `speedLimitation`, `alternateRoad`, ...) |
-| `max_speed` | Vitesse maximale (km/h), pour les limitations de vitesse |
-| `all_vehicles` | `true` si la mesure concerne tous les véhicules |
-| `restricted_types` | Types de véhicules concernés, séparés par des virgules (ex : `heavyGoodsVehicle,dimensions`) |
-| `exempted_types` | Types de véhicules exemptés, séparés par des virgules |
-| `heavyweight_max_weight` | Poids maximal (tonnes) pour les poids lourds (PTAC) |
+| `measure_types` | Types de mesure (`noEntry`, `speedLimitation`, `alternateRoad`, ...) |
+| `max_speeds` | Vitesses maximales (km/h), pour les limitations de vitesse |
+| `all_vehicles` | `true` si au moins une mesure concerne tous les véhicules |
+| `restricted_types` | Types de véhicules concernés (ex : `dimensions,heavyGoodsVehicle`) |
+| `exempted_types` | Types de véhicules exemptés |
+| `heavyweight_max_weights` | Poids maximaux (tonnes) pour les poids lourds (PTAC) |
 
-Exemple : nombre d'arrêtés PTAC +3,5 tonnes par type de mesure :
+Ces colonnes sont vides pour les arrêtés sans mesure. L'agrégation ne permet pas de savoir quelle valeur provient de quelle mesure.
+
+Exemple : nombre d'arrêtés PTAC +3,5 tonnes par catégorie :
 
 ```sql
-SELECT m.type, COUNT(DISTINCT m.record_uuid)
-FROM analytics_measure m
-WHERE m.uploaded_at = (SELECT MAX(uploaded_at) FROM analytics_measure)
-  AND m.restricted_types LIKE '%heavyGoodsVehicle%'
-  AND m.heavyweight_max_weight >= 3.5
-GROUP BY m.type;
+SELECT category, COUNT(*)
+FROM analytics_regulation_order_record
+WHERE uploaded_at = (SELECT MAX(uploaded_at) FROM analytics_regulation_order_record)
+  AND '3.5' = ANY(string_to_array(heavyweight_max_weights, ','))
+GROUP BY category;
 ```
 
 ### Configuration de la GitHub Action

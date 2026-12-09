@@ -877,10 +877,8 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
         $rows = $this->createQueryBuilder('roc')
             ->select(
                 'roc.uuid AS record_uuid',
-                'm.uuid AS measure_uuid',
                 'm.type AS measure_type',
                 'm.maxSpeed AS max_speed',
-                'vs.uuid AS vehicle_set_uuid',
                 'vs.restrictedTypes AS restricted_types',
                 'vs.exemptedTypes AS exempted_types',
                 'vs.heavyweightMaxWeight AS heavyweight_max_weight',
@@ -894,22 +892,14 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
             ->getQuery()
             ->getResult();
 
-        return array_map(function (array $row): array {
-            $restrictedTypes = $row['restricted_types'] ?? [];
-            $exemptedTypes = $row['exempted_types'] ?? [];
-
-            return [
-                'record_uuid' => $row['record_uuid'],
-                'measure_uuid' => $row['measure_uuid'],
-                'measure_type' => $row['measure_type'],
-                'max_speed' => $row['max_speed'],
-                // Same rule as in SaveVehicleSetCommand: no restricted type means all vehicles
-                'all_vehicles' => empty($restrictedTypes),
-                'restricted_types' => $restrictedTypes ? implode(',', $restrictedTypes) : null,
-                'exempted_types' => $exemptedTypes ? implode(',', $exemptedTypes) : null,
-                'heavyweight_max_weight' => $row['heavyweight_max_weight'],
-            ];
-        }, $rows);
+        return array_map(fn (array $row): array => [
+            'record_uuid' => $row['record_uuid'],
+            'measure_type' => $row['measure_type'],
+            'max_speed' => $row['max_speed'],
+            'restricted_types' => $row['restricted_types'] ?? [],
+            'exempted_types' => $row['exempted_types'] ?? [],
+            'heavyweight_max_weight' => $row['heavyweight_max_weight'],
+        ], $rows);
     }
 
     public function detach(RegulationOrderRecord $regulationOrderRecord): void
