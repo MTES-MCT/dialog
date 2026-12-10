@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Adapter;
 
+use App\Application\IdFactoryInterface;
 use App\Application\StorageInterface;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -13,12 +14,20 @@ final readonly class Storage implements StorageInterface
     public function __construct(
         private FilesystemOperator $storage,
         private string $mediaLocation,
+        private IdFactoryInterface $idFactory,
     ) {
     }
 
     public function write(string $folder, UploadedFile $file): string
     {
-        $path = \sprintf('%s/%s', $folder, $file->getClientOriginalName());
+        $filename = $this->idFactory->make();
+        $extension = $file->guessExtension();
+
+        if ($extension !== null) {
+            $filename = \sprintf('%s.%s', $filename, $extension);
+        }
+
+        $path = \sprintf('%s/%s', $folder, $filename);
         $this->storage->write($path, $file->getContent(), [
             'visibility' => 'public',
             'directory_visibility' => 'public',
