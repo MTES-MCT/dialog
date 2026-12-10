@@ -80,9 +80,26 @@ final class RunMetabaseExportCommandTest extends KernelTestCase
         $rorRows = $metabaseConnection->fetchAllAssociative('SELECT * FROM analytics_regulation_order_record');
         $this->assertGreaterThanOrEqual(1, \count($rorRows));
         $this->assertEqualsCanonicalizing(
-            ['id', 'uploaded_at', 'record_uuid', 'organization_uuid', 'status', 'category', 'subject', 'source', 'created_at', 'publication_date', 'start_date', 'end_date', 'is_permanent', 'validity_status'],
+            ['id', 'uploaded_at', 'record_uuid', 'organization_uuid', 'status', 'category', 'subject', 'source', 'created_at', 'publication_date', 'start_date', 'end_date', 'is_permanent', 'validity_status', 'measure_types', 'max_speeds', 'all_vehicles', 'restricted_types', 'exempted_types', 'heavyweight_max_weights'],
             array_keys($rorRows[0]),
         );
+
+        // Check measures data aggregated on regulation order records
+        $rowsWithMeasures = array_filter($rorRows, fn (array $row) => null !== $row['measure_types']);
+        $this->assertNotEmpty($rowsWithMeasures);
+        foreach ($rowsWithMeasures as $row) {
+            $this->assertIsBool($row['all_vehicles']);
+        }
+        $heavyGoodsRows = array_filter($rorRows, fn (array $row) => null !== $row['heavyweight_max_weights']);
+        $this->assertNotEmpty($heavyGoodsRows);
+        foreach ($heavyGoodsRows as $row) {
+            $this->assertStringContainsString('heavyGoodsVehicle', $row['restricted_types']);
+        }
+        $speedRows = array_filter($rorRows, fn (array $row) => str_contains($row['measure_types'] ?? '', 'speedLimitation'));
+        $this->assertNotEmpty($speedRows);
+        foreach ($speedRows as $row) {
+            $this->assertNotNull($row['max_speeds']);
+        }
 
         // Execute again to test for uuid conflicts
         $commandTester->execute([]);

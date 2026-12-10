@@ -872,6 +872,36 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
         }, $rows);
     }
 
+    public function findAllMeasuresForMetabaseExport(): array
+    {
+        $rows = $this->createQueryBuilder('roc')
+            ->select(
+                'roc.uuid AS record_uuid',
+                'm.type AS measure_type',
+                'm.maxSpeed AS max_speed',
+                'vs.restrictedTypes AS restricted_types',
+                'vs.exemptedTypes AS exempted_types',
+                'vs.heavyweightMaxWeight AS heavyweight_max_weight',
+            )
+            ->innerJoin('roc.organization', 'o')
+            ->innerJoin('roc.regulationOrder', 'ro')
+            ->innerJoin('ro.measures', 'm')
+            ->leftJoin('m.vehicleSet', 'vs')
+            ->where('o.uuid <> :dialogOrgId')
+            ->setParameter('dialogOrgId', $this->dialogOrgId)
+            ->getQuery()
+            ->getResult();
+
+        return array_map(fn (array $row): array => [
+            'record_uuid' => $row['record_uuid'],
+            'measure_type' => $row['measure_type'],
+            'max_speed' => $row['max_speed'],
+            'restricted_types' => $row['restricted_types'] ?? [],
+            'exempted_types' => $row['exempted_types'] ?? [],
+            'heavyweight_max_weight' => $row['heavyweight_max_weight'],
+        ], $rows);
+    }
+
     public function detach(RegulationOrderRecord $regulationOrderRecord): void
     {
         $this->getEntityManager()->detach($regulationOrderRecord);
