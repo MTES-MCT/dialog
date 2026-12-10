@@ -293,6 +293,36 @@ final class CreateProConnectUserCommandHandlerTest extends TestCase
         ($this->handler)($command);
     }
 
+    public function testLinksExistingOrganizationMemberWhenSiretCannotBeResolved(): void
+    {
+        $email = 'mathieu@fairness.coop';
+        $user = $this->createMock(User::class);
+        $command = new CreateProConnectUserCommand($email, 'Mathieu', 'MARCHOIS', '12345678901234');
+
+        $this->userRepository->method('findOneByEmail')->with($email)->willReturn($user);
+        $user->method('getProConnectUser')->willReturn(null);
+        $user->method('getUuid')->willReturn('0c5c6fca-8d50-4f04-a3b7-4c7d4a7a2c1b');
+
+        $this->organizationUserRepository
+            ->expects($this->once())
+            ->method('findByUserUuid')
+            ->with('0c5c6fca-8d50-4f04-a3b7-4c7d4a7a2c1b')
+            ->willReturn([$this->createMock(OrganizationUser::class)]);
+
+        $this->commandBus
+            ->expects($this->once())
+            ->method('handle')
+            ->willThrowException(new OrganizationNotFoundException());
+
+        $this->idFactory->method('make')->willReturn('e2ff59cc-c792-46b7-b7d8-9c6eaa3103e7');
+
+        $this->organizationUserRepository->expects($this->never())->method('add');
+        $user->expects($this->once())->method('setProConnectUser')->with($this->isInstanceOf(ProConnectUser::class));
+        $this->proConnectUserRepository->expects($this->once())->method('add');
+
+        ($this->handler)($command);
+    }
+
     public function testThrowsExceptionWhenOrganizationNotFound(): void
     {
         $this->expectException(OrganizationNotFoundException::class);
