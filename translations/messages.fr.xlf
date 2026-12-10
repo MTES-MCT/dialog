@@ -3001,6 +3001,26 @@
                 <source>map.share.embed.description.city</source>
                 <target>Copiez ce code pour intégrer la carte dans un site web. La carte sera centrée sur la commune dont le code INSEE est %code% (repris de l’URL) et reprendra les filtres actuels.</target>
             </trans-unit>
+            <trans-unit id="map.share.embed.description.collectivity">
+                <source>map.share.embed.description.collectivity</source>
+                <target>Copiez ce code pour intégrer la carte dans un site web. La carte n’affichera que les restrictions situées dans la collectivité « %name% » (%type% %code%, reprise de l’URL), sera centrée sur celle-ci et reprendra les filtres actuels.</target>
+            </trans-unit>
+            <trans-unit id="map.share.embed.collectivity_type.commune">
+                <source>map.share.embed.collectivity_type.commune</source>
+                <target>commune</target>
+            </trans-unit>
+            <trans-unit id="map.share.embed.collectivity_type.departement">
+                <source>map.share.embed.collectivity_type.departement</source>
+                <target>département</target>
+            </trans-unit>
+            <trans-unit id="map.share.embed.collectivity_type.epci">
+                <source>map.share.embed.collectivity_type.epci</source>
+                <target>EPCI</target>
+            </trans-unit>
+            <trans-unit id="map.share.embed.collectivity_type.region">
+                <source>map.share.embed.collectivity_type.region</source>
+                <target>région</target>
+            </trans-unit>
             <trans-unit id="map.share.embed.organization.label">
                 <source>map.share.embed.organization.label</source>
                 <target>Organisation à afficher</target>

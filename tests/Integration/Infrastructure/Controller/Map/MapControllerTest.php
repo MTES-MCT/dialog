@@ -200,6 +200,21 @@ final class MapControllerTest extends AbstractWebTestCase
         $this->assertStringNotContainsString('code INSEE', $crawler->filter('#map-share-tab-embed-panel')->text());
     }
 
+    public function testShareModalTargetsCollectivityWhenGiven(): void
+    {
+        $client = $this->login();
+
+        $crawler = $client->request('GET', '/carte?collectivityType=departement&collectivityCode=93');
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertCount(0, $crawler->filter('#map-share-org-select'));
+        $this->assertStringContainsString('« Seine-Saint-Denis » (département 93', $crawler->filter('#map-share-tab-embed-panel')->text());
+
+        // Une collectivité inconnue est ignorée.
+        $crawler = $client->request('GET', '/carte?collectivityType=departement&collectivityCode=75');
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertCount(1, $crawler->filter('#map-share-org-select'));
+    }
+
     public function testGetWithOrganizationUuidUsesOrganizationBbox(): void
     {
         $client = static::createClient();
@@ -305,6 +320,41 @@ final class MapControllerTest extends AbstractWebTestCase
         $this->assertLessThan(2.5, $decoded['maxLon']);
         $this->assertGreaterThan(48.8, $decoded['minLat']);
         $this->assertLessThan(48.95, $decoded['maxLat']);
+    }
+
+    public function testGetWithCollectivityFiltersTilesAndUsesCollectivityBbox(): void
+    {
+        $client = static::createClient();
+        // La collectivité prime sur le code INSEE et l'organisation.
+        $crawler = $client->request('GET', '/carte?' . http_build_query([
+            'organizationUuid' => '8f9164ed-dc0f-4c98-ac18-2f590a1cfd22',
+            'insee' => '93070',
+            'collectivityType' => 'region',
+            'collectivityCode' => '11',
+        ]));
+
+        $this->assertResponseStatusCodeSame(200);
+
+        $decoded = json_decode($crawler->filter('d-map')->attr('initialbbox'), true);
+        // Île-de-France : lon ~[1.45, 3.56], lat ~[48.12, 49.24].
+        $this->assertLessThan(1.5, $decoded['minLon']);
+        $this->assertGreaterThan(3.5, $decoded['maxLon']);
+
+        $this->assertStringEndsWith('{z}/{x}/{y}.mvt?collectivityType=region&collectivityCode=11', $crawler->filter('d-map')->attr('tilesurl'));
+        $this->assertStringEndsWith('?collectivityType=region&collectivityCode=11', $crawler->filter('d-map-form form')->attr('action'));
+    }
+
+    public function testGetWithUnknownOrMalformedCollectivityIsIgnored(): void
+    {
+        $client = static::createClient();
+
+        foreach (['collectivityType=departement&collectivityCode=75', 'collectivityType=canton&collectivityCode=93'] as $query) {
+            $crawler = $client->request('GET', '/carte?' . $query);
+
+            $this->assertResponseStatusCodeSame(200);
+            $this->assertNull($crawler->filter('d-map')->attr('initialbbox'));
+            $this->assertStringEndsWith('{z}/{x}/{y}.mvt', $crawler->filter('d-map')->attr('tilesurl'));
+        }
     }
 
     public function testGetWithUnknownInseeReturnsNoBbox(): void

@@ -32,6 +32,28 @@ final class MapDataControllerTest extends AbstractWebTestCase
         $this->assertContains(LocationFixture::UUID_LITTERALIS, $locationUuids);
     }
 
+    public function testCollectivityFilter(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/carte/data.geojson?collectivityType=commune&collectivityCode=93070');
+
+        $this->assertResponseStatusCodeSame(200);
+        $locationUuids = array_map(
+            fn ($f) => $f['properties']['location_uuid'],
+            json_decode($client->getResponse()->getContent(), true)['features'],
+        );
+        // Seules les localisations qui intersectent le contour de la commune sont retenues.
+        $this->assertEqualsCanonicalizing([
+            LocationFixture::UUID_CIFS_NAMED_STREET,
+            LocationFixture::UUID_CIFS_DEPARTMENTAL_ROAD,
+        ], $locationUuids);
+
+        // Une collectivité mal formée est ignorée.
+        $client->request('GET', '/carte/data.geojson?collectivityType=commune&collectivityCode=invalid');
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertCount(3, json_decode($client->getResponse()->getContent(), true)['features']);
+    }
+
     public function testMeasureTypesFilter(): void
     {
         $client = static::createClient();

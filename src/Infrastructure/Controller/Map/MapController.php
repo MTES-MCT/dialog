@@ -6,6 +6,8 @@ namespace App\Infrastructure\Controller\Map;
 
 use App\Application\DateUtilsInterface;
 use App\Application\RoadGeocoderInterface;
+use App\Domain\Country\France\CollectivityIdentifier;
+use App\Domain\Country\France\Repository\CollectivityRepositoryInterface;
 use App\Domain\Regulation\Repository\LocationRepositoryInterface;
 use App\Domain\User\Repository\OrganizationRepositoryInterface;
 use App\Infrastructure\Controller\DTO\MapFilterDTO;
@@ -29,6 +31,7 @@ final class MapController
         private OrganizationRepositoryInterface $organizationRepository,
         private LocationRepositoryInterface $locationRepository,
         private RoadGeocoderInterface $roadGeocoder,
+        private CollectivityRepositoryInterface $collectivityRepository,
     ) {
     }
 
@@ -42,7 +45,16 @@ final class MapController
         #[MapQueryParameter] ?Uuid $organizationUuid,
         #[MapQueryParameter] ?Uuid $regulationOrderRecordUuid,
         #[MapQueryParameter] ?string $insee,
+        #[MapQueryParameter] ?string $collectivityType,
+        #[MapQueryParameter] ?string $collectivityCode,
     ): Response {
+        // Une collectivité mal formée ou inconnue est ignorée, comme un code INSEE mal formé.
+        $collectivity = CollectivityIdentifier::tryFromParameters($collectivityType, $collectivityCode);
+        $collectivityName = $collectivity !== null ? $this->collectivityRepository->findName($collectivity) : null;
+        if ($collectivityName === null) {
+            $collectivity = null;
+        }
+
         $dto = new MapFilterDTO($this->dateUtils->getNow());
 
         // The URL template contains literal `{z}/{x}/{y}` placeholders (with curly braces)
@@ -50,6 +62,15 @@ final class MapController
         // emitting parameters that don't match the route requirements (digits), so we build
         // the URL template manually.
         $tilesUrl = '/carte/tiles/{z}/{x}/{y}.mvt';
+
+        // Le filtre par collectivité ne fait pas partie du formulaire de filtres : il est transmis
+        // aux tuiles (et aux brouillons, dont l'URL reprend celle des tuiles) via l'URL d'action.
+        if ($collectivity !== null) {
+            $tilesUrl .= '?' . http_build_query([
+                'collectivityType' => $collectivity->type->value,
+                'collectivityCode' => $collectivity->code,
+            ]);
+        }
 
         $form = $this->formFactory->create(
             type: MapFilterFormType::class,
@@ -86,9 +107,10 @@ final class MapController
 
         $cityCode = self::normalizeInseeCode($insee);
 
-        // Du plus précis au plus général : un arrêté, puis une commune, puis une organisation.
+        // Du plus précis au plus général : un arrêté, puis une collectivité, puis une commune, puis une organisation.
         $initialBbox = match (true) {
             $regulationOrderRecordUuid !== null => $this->locationRepository->findMapBboxByRegulationOrderRecordUuid($regulationOrderRecordUuid->toString()),
+            $collectivity !== null => $this->collectivityRepository->findMapBbox($collectivity),
             $cityCode !== null => $this->roadGeocoder->findCityBbox($cityCode),
             $organizationUuid !== null => $this->organizationRepository->findMapBboxByOrganizationUuid($organizationUuid->toString()),
             default => $this->organizationRepository->findInitialMapBbox($userUuid),
@@ -103,6 +125,8 @@ final class MapController
                     'initialBbox' => $initialBbox,
                     'defaultStartDate' => $defaultStartDate,
                     'cityCode' => $cityCode,
+                    'collectivity' => $collectivity,
+                    'collectivityName' => $collectivityName,
                 ],
             ),
         );

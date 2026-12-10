@@ -7,8 +7,10 @@ namespace App\Tests\Unit\Infrastructure\Controller\Api\Regulations;
 use App\Application\QueryBusInterface;
 use App\Application\Regulation\Query\GetRegulationOrdersForApiQuery;
 use App\Application\Regulation\View\RegulationOrderForApiView;
+use App\Domain\Country\France\Repository\CollectivityRepositoryInterface;
 use App\Domain\Pagination;
 use App\Infrastructure\Controller\Api\Regulations\SearchRegulationsController;
+use App\Infrastructure\Controller\CollectivityParameterResolver;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -32,6 +34,7 @@ final class SearchRegulationsControllerTest extends TestCase
             $this->queryBus,
             $this->normalizer,
             $this->urlGenerator,
+            new CollectivityParameterResolver($this->createMock(CollectivityRepositoryInterface::class)),
         );
     }
 
