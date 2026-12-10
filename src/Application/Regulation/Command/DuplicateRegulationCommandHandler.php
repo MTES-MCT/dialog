@@ -47,6 +47,7 @@ final class DuplicateRegulationCommandHandler
         $generalInfo->identifier = $identifier;
         $generalInfo->title = $originalRegulationOrder->getTitle();
         $generalInfo->regulationOrderTemplateUuid = $originalRegulationOrder->getRegulationOrderTemplate()?->getUuid();
+        $generalInfo->websiteUrl = $originalRegulationOrder->getWebsiteUrl();
 
         return $this->commandBus->handle($generalInfo);
     }

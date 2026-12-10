@@ -103,6 +103,23 @@ final class DatexVehicleConditionViewTest extends TestCase
         $this->assertTrue($view->isExempted);
     }
 
+    public function testZfeVehicleCategories(): void
+    {
+        // Leurs valeurs sont celles du VehicleTypeEnum de DATEX II : elles sont exposées telles quelles
+        foreach ([
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
+        ] as $category) {
+            $view = new DatexVehicleConditionView($category->value);
+
+            $this->assertSame($category->value, $view->type);
+            $this->assertNull($view->vehicleUsage);
+            $this->assertFalse($view->isOther);
+        }
+    }
+
     public function testCritair(): void
     {
         $view = new DatexVehicleConditionView(CritairEnum::CRITAIR_3->value);

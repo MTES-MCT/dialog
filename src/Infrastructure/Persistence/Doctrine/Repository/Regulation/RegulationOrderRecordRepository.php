@@ -391,6 +391,7 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
                     ro.subject,
                     ro.otherCategoryText,
                     ro.title,
+                    ro.websiteUrl,
                     (%s) as overallStartDate,
                     (%s) as overallEndDate
                 ',

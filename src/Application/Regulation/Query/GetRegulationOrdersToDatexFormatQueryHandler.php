@@ -170,6 +170,7 @@ final class GetRegulationOrdersToDatexFormatQueryHandler
                     $vehicleConditions,
                     $validityConditions,
                     $maxSpeed,
+                    $regulationOrder->isZfe(),
                 );
 
                 // Chaque aire de stockage sur une Nationale génère une restriction supplémentaire dans la

@@ -83,6 +83,11 @@ final class DuplicateRegulationCommandHandlerTest extends TestCase
             ->willReturn(null);
 
         $this->originalRegulationOrder
+            ->expects(self::once())
+            ->method('getWebsiteUrl')
+            ->willReturn('https://www.exemple.fr/zfe');
+
+        $this->originalRegulationOrder
             ->expects(self::exactly(2))
             ->method('getMeasures')
             ->willReturn([$measure1, $measure2]);
@@ -99,6 +104,7 @@ final class DuplicateRegulationCommandHandlerTest extends TestCase
         $generalInfoCommand->category = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
         $generalInfoCommand->organization = $originalOrganization;
         $generalInfoCommand->regulationOrderTemplateUuid = 'P67f7f275-51b2-4f7f-914a-45168a28d4c2';
+        $generalInfoCommand->websiteUrl = 'https://www.exemple.fr/zfe';
 
         $duplicateMeasureCommand1 = new DuplicateMeasureCommand($measure1, $duplicatedRegulationOrderRecord);
         $duplicateMeasureCommand2 = new DuplicateMeasureCommand($measure2, $duplicatedRegulationOrderRecord);

@@ -216,10 +216,10 @@ final class SaveMeasureCommandConstraintValidatorTest extends ConstraintValidato
             ->assertRaised();
     }
 
-    public function testZfeRequiresTargetedVehicles(): void
+    public function testZfeRefusesAllVehicles(): void
     {
-        // Ni « certains véhicules » ni type restreint : la mesure viserait tous les véhicules
-        foreach ([null, $this->vehicleSet(null), $this->vehicleSet(true, [VehicleTypeEnum::CRITAIR->value])] as $vehicleSet) {
+        // Sans véhicules précisés ou avec « tous les véhicules », la mesure viserait tout le monde
+        foreach ([null, $this->vehicleSet(true, [VehicleTypeEnum::CRITAIR->value])] as $vehicleSet) {
             $this->validator->validate(
                 $this->zfeMeasure(MeasureTypeEnum::NO_ENTRY->value, $vehicleSet, RoadTypeEnum::ZONE->value),
                 new SaveMeasureCommandConstraint(),
@@ -228,8 +228,52 @@ final class SaveMeasureCommandConstraintValidatorTest extends ConstraintValidato
 
         $this->buildViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
             ->buildNextViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
-            ->buildNextViolation('measure.vehicle_set.error.zfe_all_vehicles')->atPath('property.path.vehicleSet.allVehicles')
             ->assertRaised();
+    }
+
+    public function testZfeRequiresCritairAndRefusesOtherRestrictedTypes(): void
+    {
+        // Catégories de véhicules sans catégories Crit'Air
+        $this->validator->validate(
+            $this->zfeMeasure(
+                MeasureTypeEnum::NO_ENTRY->value,
+                $this->vehicleSet(false, [VehicleTypeEnum::PASSENGER_CAR->value]),
+                RoadTypeEnum::ZONE->value,
+            ),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        // Gabarit et matières dangereuses ne sont pas des critères de ZFE
+        $this->validator->validate(
+            $this->zfeMeasure(
+                MeasureTypeEnum::NO_ENTRY->value,
+                $this->vehicleSet(false, [
+                    VehicleTypeEnum::CRITAIR->value,
+                    VehicleTypeEnum::DIMENSIONS->value,
+                    VehicleTypeEnum::HAZARDOUS_MATERIALS->value,
+                ]),
+                RoadTypeEnum::ZONE->value,
+            ),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->buildViolation('measure.vehicle_set.error.zfe_critair_required')->atPath('property.path.vehicleSet.restrictedTypes')
+            ->buildNextViolation('measure.vehicle_set.error.zfe_restricted_types')->atPath('property.path.vehicleSet.restrictedTypes')
+            ->assertRaised();
+    }
+
+    public function testZfeAcceptsEveryVehicleCategory(): void
+    {
+        $this->validator->validate(
+            $this->zfeMeasure(
+                MeasureTypeEnum::NO_ENTRY->value,
+                $this->vehicleSet(false, array_column(VehicleTypeEnum::zfeRestrictedCases(), 'value')),
+                RoadTypeEnum::WHOLE_CITY->value,
+            ),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->assertNoViolation();
     }
 
     public function testZfeRulesOnlyApplyToZfeRegulations(): void
