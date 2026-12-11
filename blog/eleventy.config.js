@@ -3,9 +3,8 @@ const markdownItAnchor = require("markdown-it-anchor");
 const markdownItAttrs = require("markdown-it-attrs");
 const markdownItContainer = require("markdown-it-container");
 
-const pluginRss = require("@11ty/eleventy-plugin-rss");
+const pluginRss = require("@11ty/eleventy-plugin-rss").default;
 const pluginSyntaxHighlight = require("@11ty/eleventy-plugin-syntaxhighlight");
-const pluginBundle = require("@11ty/eleventy-plugin-bundle");
 const pluginNavigation = require("@11ty/eleventy-navigation");
 const {EleventyHtmlBasePlugin} = require("@11ty/eleventy");
 const {EleventyI18nPlugin} = require("@11ty/eleventy");
@@ -50,8 +49,11 @@ module.exports = function (eleventyConfig) {
         preAttributes: {tabindex: 0}
     });
     eleventyConfig.addPlugin(pluginNavigation);
-    eleventyConfig.addPlugin(pluginBundle);
     eleventyConfig.addPlugin(EleventyHtmlBasePlugin);
+
+    // Eleventy 3 ships the bundle plugin but no longer declares the "css"/"js" bundles by default
+    eleventyConfig.addBundle("css");
+    eleventyConfig.addBundle("js");
 
     // Custom collections
     eleventyConfig.addCollection("allSortedByPathAsc", function(collectionApi) {

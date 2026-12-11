@@ -1,5 +1,5 @@
 const path = require("path");
-const eleventyImage = require("@11ty/eleventy-img");
+const eleventyImage = require("@11ty/eleventy-img").default;
 
 // Full list of formats here: https://www.11ty.dev/docs/plugins/image/#output-formats
 // Warning: Avif can be resource-intensive so take care!
