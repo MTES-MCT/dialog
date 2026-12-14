@@ -2961,6 +2961,14 @@
                 <source>map.filter.drafts</source>
                 <target>Arrêtés en brouillon</target>
             </trans-unit>
+            <trans-unit id="map.filters.title.zones">
+                <source>map.filters.title.zones</source>
+                <target>Zones</target>
+            </trans-unit>
+            <trans-unit id="map.filter.zfe">
+                <source>map.filter.zfe</source>
+                <target>Zone à faibles émissions (ZFE)</target>
+            </trans-unit>
             <trans-unit id="map.filters.title.vehicles">
                 <source>map.filters.title.vehicles</source>
                 <target>Types de véhicules</target>

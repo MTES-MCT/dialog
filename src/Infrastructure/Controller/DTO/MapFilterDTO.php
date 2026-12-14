@@ -19,6 +19,9 @@ final class MapFilterDTO
     // entièrement fermée (cf. #1523). Une restriction est considérée comme spécifique aux
     // poids-lourds lorsque son VehicleSet restreint le type heavyGoodsVehicle.
     public bool $displayHeavyGoodsVehicles = false;
+    // Filtre « Zones » : les zones à faibles émissions (ZFE) sont affichées par défaut, sous forme
+    // de périmètre et non de tracés de rues, indépendamment des types de restriction cochés (cf. #2191).
+    public bool $displayZfe = true;
     public array $measureTypes = [
         MeasureTypeEnum::NO_ENTRY->value,
     ];
