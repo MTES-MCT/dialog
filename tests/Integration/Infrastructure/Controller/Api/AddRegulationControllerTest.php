@@ -735,8 +735,89 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
     {
         $client = static::createClient();
 
-        $this->postRegulation($client, $this->zfePayload('ZFE-2025-001'));
+        $payload = $this->zfePayload('ZFE-2025-001', [
+            'vehicleSet' => [
+                'allVehicles' => false,
+                'restrictedTypes' => ['critair', 'passengerCar', 'lightCommercialVehicle', 'bus', 'motorcycle'],
+                'critairTypes' => ['critair4', 'critair5'],
+            ],
+        ]);
+        $payload['websiteUrl'] = 'https://www.exemple.fr/zfe';
+
+        $this->postRegulation($client, $payload);
         $this->assertResponseStatusCodeSame(201);
+
+        // Aller-retour : le lien et les catégories de véhicules sont restitués par l'API de lecture
+        $client->request('GET', '/api/regulations/ZFE-2025-001', [], [], [
+            'HTTP_X_CLIENT_ID' => 'clientId',
+            'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+        ]);
+        $this->assertResponseStatusCodeSame(200);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertSame('zfe', $data['subject']);
+        $this->assertSame('https://www.exemple.fr/zfe', $data['websiteUrl']);
+        $this->assertSame(
+            ['passengerCar', 'lightCommercialVehicle', 'bus', 'motorcycle', 'critair4', 'critair5'],
+            array_column($data['measures'][0]['vehicleSet']['restrictedTypes'], 'name'),
+        );
+    }
+
+    public function testWebsiteUrlIsIgnoredOutsideZfeAndValidated(): void
+    {
+        $client = static::createClient();
+
+        // Hors ZFE, le lien n'est pas conservé
+        $payload = $this->zfePayload('F2025-site-hors-zfe', ['vehicleSet' => ['allVehicles' => true]]);
+        $payload['subject'] = RegulationSubjectEnum::EVENT->value;
+        $payload['websiteUrl'] = 'https://www.exemple.fr/evenement';
+        $this->postRegulation($client, $payload);
+        $this->assertResponseStatusCodeSame(201);
+
+        $client->request('GET', '/api/regulations/F2025-site-hors-zfe', [], [], [
+            'HTTP_X_CLIENT_ID' => 'clientId',
+            'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+        ]);
+        $this->assertNull(json_decode($client->getResponse()->getContent(), true)['websiteUrl']);
+
+        // En ZFE, le lien doit être une URL
+        $payload = $this->zfePayload('ZFE-2025-site-invalide');
+        $payload['websiteUrl'] = 'pas une adresse';
+        $this->postRegulation($client, $payload);
+        $this->assertResponseStatusCodeSame(422);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertSame(
+            ['generalInfo.websiteUrl' => 'Cette valeur n\'est pas une URL valide.'],
+            array_column($data['violations'], 'title', 'propertyPath'),
+        );
+    }
+
+    public function testAddZfeRegulationRequiresCritair(): void
+    {
+        $client = static::createClient();
+
+        $this->postRegulation($client, $this->zfePayload('ZFE-2025-004', [
+            'vehicleSet' => [
+                'allVehicles' => false,
+                'restrictedTypes' => ['passengerCar', 'dimensions'],
+                'maxHeight' => 2.5,
+            ],
+        ]));
+        $this->assertResponseStatusCodeSame(422);
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertSame(
+            [
+                'Un arrêté ZFE doit préciser les catégories Crit\'Air concernées.',
+                'Un arrêté ZFE ne peut viser que des catégories Crit\'Air et des catégories de véhicules.',
+            ],
+            array_column($data['violations'], 'title'),
+        );
+        $this->assertSame(
+            ['vehicleSet.restrictedTypes', 'vehicleSet.restrictedTypes'],
+            array_column($data['violations'], 'propertyPath'),
+        );
     }
 
     public function testAddZfeRegulationMustBeTemporary(): void

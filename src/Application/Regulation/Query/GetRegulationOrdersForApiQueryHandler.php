@@ -122,6 +122,7 @@ final class GetRegulationOrdersForApiQueryHandler
             organizationUuid: $record->getOrganizationUuid(),
             organizationName: $record->getOrganizationName(),
             measures: $measures,
+            websiteUrl: $regulationOrder->getWebsiteUrl(),
         );
     }
 }

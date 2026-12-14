@@ -1,0 +1,40 @@
+{# Bloc « Site de la collectivité » de la page d'un arrêté : il n'existe que pour un arrêté ZFE.
+   Le turbo-frame est toujours rendu, vide hors ZFE, pour pouvoir être remplacé quand l'objet de l'arrêté change. #}
+<turbo-frame id="block_website_url">
+    {% if isZfe and (canEdit or websiteUrl) %}
+        <div class="app-card app-card--raised fr-mt-2w" data-testid="website_url">
+            <div class="app-card__content">
+                <h3 class="fr-h4 fr-mb-2w">{{ 'regulation.website_url'|trans }}</h3>
+                {% if canEdit %}
+                    <div class="fr-mt-1v fr-text--sm fr-x-text--mention-grey">
+                        {{ 'regulation.website_url.description'|trans }}
+                    </div>
+                {% endif %}
+                {% if websiteUrl %}
+                    <a
+                        class="fr-link fr-icon-links-line fr-link--icon-right"
+                        href="{{ websiteUrl }}"
+                        target="_blank"
+                        rel="noopener external"
+                        title="{{ 'regulation.website_url.link_title'|trans({ '%url%': websiteUrl }) }}"
+                    >
+                        {{- websiteUrl|replace({'https://': '', 'http://': ''})|u.truncate(25, '...') -}}
+                    </a>
+                {% endif %}
+                {% if canEdit %}
+                    <form method="GET" action="{{ path('fragment_regulations_website_url_form', { uuid }) }}" class="fr-mt-2w">
+                        {% if websiteUrl %}
+                            <button
+                                class="fr-btn fr-btn--tertiary fr-icon-edit-line"
+                                title="{{ 'regulation.website_url.edit'|trans }}"
+                                aria-label="{{ 'regulation.website_url.edit'|trans }}"
+                            ></button>
+                        {% else %}
+                            <button class="fr-btn fr-btn--secondary">{{ 'regulation.website_url.add'|trans }}</button>
+                        {% endif %}
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+</turbo-frame>

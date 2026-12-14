@@ -77,6 +77,18 @@
                 <option name="max">255</option>
             </constraint>
         </property>
+        <property name="websiteUrl">
+            <constraint name="Url">
+                <option name="protocols">
+                    <value>https</value>
+                    <value>http</value>
+                </option>
+                <option name="requireTld">true</option>
+            </constraint>
+            <constraint name="Length">
+                <option name="max">255</option>
+            </constraint>
+        </property>
         <constraint name="App\Infrastructure\Validator\SaveRegulationGeneralInfoCommandConstraint" />
     </class>
 </constraint-mapping>

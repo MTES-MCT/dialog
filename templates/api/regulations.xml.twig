@@ -268,8 +268,30 @@
                             {% set restrictedVehicles = trafficRegulation.vehicleConditions|filter(vehicle => not vehicle.isExempted) %}
                             {% set exemptedVehicles = trafficRegulation.vehicleConditions|filter(vehicle => vehicle.isExempted) %}
 
+                            {% set restrictedEmissions = restrictedVehicles|filter(vehicle => vehicle.emissionClassificationOther) %}
+                            {% set restrictedCategories = restrictedVehicles|filter(vehicle => not vehicle.emissionClassificationOther) %}
+
+                            {% if trafficRegulation.isZfe and restrictedEmissions|length > 0 and restrictedCategories|length > 0 %}
+                                {# Arrêté ZFE : la restriction vise les véhicules qui ont l'une des catégories Crit'Air ET
+                                   appartiennent à l'une des catégories de véhicules. Un seul OU viserait par exemple tous
+                                   les véhicules particuliers, quelle que soit leur catégorie Crit'Air. #}
+                                <conditions xsi:type="ConditionSet">
+                                    <operator>and</operator>
+                                    <conditions xsi:type="ConditionSet">
+                                        <operator>or</operator>
+                                        {% for vehicle in restrictedEmissions %}
+                                            {{ _self.vehicle_condition(vehicle) }}
+                                        {% endfor %}
+                                    </conditions>
+                                    <conditions xsi:type="ConditionSet">
+                                        <operator>or</operator>
+                                        {% for vehicle in restrictedCategories %}
+                                            {{ _self.vehicle_condition(vehicle) }}
+                                        {% endfor %}
+                                    </conditions>
+                                </conditions>
                             {# Véhicules concernés : la restriction s'applique dès que le véhicule correspond à l'un des types (OU). #}
-                            {% if restrictedVehicles|length > 0 %}
+                            {% elseif restrictedVehicles|length > 0 %}
                                 <conditions xsi:type="ConditionSet">
                                     <operator>or</operator>
                                     {% for vehicle in restrictedVehicles %}

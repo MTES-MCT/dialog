@@ -132,6 +132,13 @@
                             </div>
                         </div>
 
+                        {% include 'regulation/fragments/_website_url.html.twig' with {
+                            uuid,
+                            isZfe: generalInfo.subject == 'zfe',
+                            websiteUrl: generalInfo.websiteUrl,
+                            canEdit: isSourceDialog or isDraft,
+                        } only %}
+
                         <div class="app-card app-card--raised fr-mt-2w" data-testid="actions">
                             <div class="app-card__content">
                                 <h3 class="fr-h4 fr-mb-2w">{{ 'common.actions'|trans }}</h3>
@@ -210,6 +217,12 @@
                                 </div>
                             </div>
                         {% endif %}
+                        {% include 'regulation/fragments/_website_url.html.twig' with {
+                            uuid,
+                            isZfe: generalInfo.subject == 'zfe',
+                            websiteUrl: generalInfo.websiteUrl,
+                            canEdit: false,
+                        } only %}
                     {% endif %}
                 </aside>
             </div>

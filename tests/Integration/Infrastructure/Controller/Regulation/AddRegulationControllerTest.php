@@ -207,6 +207,34 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertSame($initialOptions, $select->filter('option')->extract(['_text', 'value']));
     }
 
+    public function testTemplateLoadedClientSideIsKeptAfterValidationError(): void
+    {
+        // Seuls les modèles de la première organisation de l'utilisateur sont chargés avec la page :
+        // ceux d'une autre organisation le sont côté client, au changement d'organisation.
+        $templateUuid = '54eacea0-e1e0-4823-828d-3eae72b76da8';
+        $globalTemplateUuid = 'ba023736-35f6-49f4-a118-dc94f90ef42e';
+
+        $client = $this->login(UserFixture::OTHER_ORG_USER_EMAIL);
+        $crawler = $client->request('GET', '/regulations/add');
+        $this->assertSame(
+            ['', $globalTemplateUuid],
+            $crawler->filter('#general_info_form_regulationOrderTemplateUuid option')->extract(['value']),
+        );
+
+        // Soumission en erreur (intitulé vide) avec un modèle absent des choix initiaux
+        $form = $crawler->selectButton('Continuer')->form();
+        $values = $form->getPhpValues();
+        $values['general_info_form']['regulationOrderTemplateUuid'] = $templateUuid;
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(422);
+
+        // Le modèle soumis est accepté et reste sélectionné, à la suite des choix initiaux
+        $select = $crawler->filter('#general_info_form_regulationOrderTemplateUuid');
+        $this->assertCount(0, $crawler->filter('#general_info_form_regulationOrderTemplateUuid_error'));
+        $this->assertSame(['', $globalTemplateUuid, $templateUuid], $select->filter('option')->extract(['value']));
+        $this->assertSame([$templateUuid], $select->filter('option[selected]')->extract(['value']));
+    }
+
     public function testAddWithAnAlreadyExistingIdentifier(): void
     {
         $client = $this->login();

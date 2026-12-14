@@ -19,7 +19,7 @@ final class DatexRegulationsTemplateTest extends KernelTestCase
     private const TRO_NAMESPACE = 'http://datex2.eu/schema/3/trafficRegulation';
     private const COMMON_NAMESPACE = 'http://datex2.eu/schema/3/common';
 
-    private function render(array $vehicleConditions, bool $isPublicHolidaysExcluded = false, string $type = 'noEntry', ?string $direction = null): \DOMDocument
+    private function render(array $vehicleConditions, bool $isPublicHolidaysExcluded = false, string $type = 'noEntry', ?string $direction = null, bool $isZfe = false): \DOMDocument
     {
         self::bootKernel();
         /** @var \Twig\Environment */
@@ -59,6 +59,7 @@ final class DatexRegulationsTemplateTest extends KernelTestCase
                                     $isPublicHolidaysExcluded,
                                 ),
                             ],
+                            isZfe: $isZfe,
                         ),
                     ],
                 ),
@@ -137,6 +138,75 @@ final class DatexRegulationsTemplateTest extends KernelTestCase
         $this->assertSame('pedestrians', $xpath->evaluate('string(.//tro:nonVehicularRoadUser)', $exemptedSet));
         $this->assertSame('destinationTraffic', $xpath->evaluate('string(.//tro:accessConditionType)', $exemptedSet));
         $this->assertSame('localResident', $xpath->evaluate('string(.//tro:driverCharacteristicsType)', $exemptedSet));
+    }
+
+    public function testZfeCombinesCritairAndVehicleCategories(): void
+    {
+        $xml = $this->render(
+            [
+                new DatexVehicleConditionView(VehicleTypeEnum::PASSENGER_CAR->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::HEAVY_GOODS_VEHICLE->value, maxWeight: 3.5),
+                new DatexVehicleConditionView(VehicleTypeEnum::BUS->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::MOTORCYCLE->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::OTHER->value, otherTypeText: 'Engins de chantier'),
+                new DatexVehicleConditionView(CritairEnum::CRITAIR_4->value),
+                new DatexVehicleConditionView(CritairEnum::CRITAIR_5->value),
+                new DatexVehicleConditionView(VehicleTypeEnum::EMERGENCY_SERVICES->value, isExempted: true),
+            ],
+            isZfe: true,
+        );
+
+        $this->assertSchemaValid($xml);
+
+        $xpath = $this->createXPath($xml);
+        $conditionSets = $xpath->query('//tro:trafficRegulation/tro:condition/tro:conditions[tro:conditions[@xsi:type!="ValidityCondition" and @xsi:type!="LocationCondition"]]');
+        $this->assertCount(2, $conditionSets);
+
+        // Véhicules concernés : une catégorie Crit'Air ET une catégorie de véhicules. Un OU à plat
+        // viserait tous les véhicules particuliers, quelle que soit leur catégorie Crit'Air.
+        $restrictedSet = $conditionSets->item(0);
+        $this->assertSame('and', $xpath->evaluate('string(tro:operator)', $restrictedSet));
+        $this->assertSame(2.0, $xpath->evaluate('count(tro:conditions)', $restrictedSet));
+        $this->assertSame(2.0, $xpath->evaluate('count(tro:conditions[@xsi:type="ConditionSet"][tro:operator="or"])', $restrictedSet));
+
+        $emissions = $xpath->query('tro:conditions', $restrictedSet)->item(0);
+        $this->assertSame(
+            ['critair4', 'critair5'],
+            array_map(fn (\DOMNode $node) => $node->textContent, iterator_to_array($xpath->query('tro:conditions//com:emissionClassificationOther', $emissions))),
+        );
+
+        $categories = $xpath->query('tro:conditions', $restrictedSet)->item(1);
+        $this->assertSame(6.0, $xpath->evaluate('count(tro:conditions[tro:negate="false"])', $categories));
+        $this->assertSame(0.0, $xpath->evaluate('count(.//com:emissionClassificationOther)', $categories));
+        $this->assertSame(
+            ['passengerCar', 'lightCommercialVehicle', 'heavyGoodsVehicle', 'bus', 'motorcycle'],
+            array_map(fn (\DOMNode $node) => $node->textContent, iterator_to_array($xpath->query('.//com:vehicleType', $categories))),
+        );
+
+        // Les dérogations restent un ensemble distinct de conditions niées
+        $this->assertSame('and', $xpath->evaluate('string(tro:operator)', $conditionSets->item(1)));
+        $this->assertSame(1.0, $xpath->evaluate('count(tro:conditions[tro:negate="true"])', $conditionSets->item(1)));
+    }
+
+    public function testZfeWithCritairOnlyKeepsASingleSet(): void
+    {
+        // Sans catégorie de véhicules, la mesure vise toutes les catégories : il n'y a rien à cumuler
+        $xml = $this->render(
+            [
+                new DatexVehicleConditionView(CritairEnum::CRITAIR_4->value),
+                new DatexVehicleConditionView(CritairEnum::CRITAIR_5->value),
+            ],
+            isZfe: true,
+        );
+
+        $this->assertSchemaValid($xml);
+
+        $xpath = $this->createXPath($xml);
+        $conditionSets = $xpath->query('//tro:trafficRegulation/tro:condition/tro:conditions[tro:conditions[@xsi:type="VehicleCondition"]]');
+        $this->assertCount(1, $conditionSets);
+        $this->assertSame('or', $xpath->evaluate('string(tro:operator)', $conditionSets->item(0)));
+        $this->assertSame(2.0, $xpath->evaluate('count(tro:conditions[tro:negate="false"])', $conditionSets->item(0)));
     }
 
     public function testExemptedVehiclesOnly(): void

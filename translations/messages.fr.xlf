@@ -495,6 +495,34 @@
                 <source>regulation.export.doc.error</source>
                 <target>Une erreur est survenue lors de la génération du document.</target>
             </trans-unit>
+            <trans-unit id="regulation.website_url">
+                <source>regulation.website_url</source>
+                <target>Site de la collectivité</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.description">
+                <source>regulation.website_url.description</source>
+                <target>Ajouter le lien vers la page ZFE de la collectivité.</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.link_title">
+                <source>regulation.website_url.link_title</source>
+                <target>%url% - nouvelle fenêtre</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.add">
+                <source>regulation.website_url.add</source>
+                <target>Ajouter un lien</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.edit">
+                <source>regulation.website_url.edit</source>
+                <target>Modifier le lien</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.form.url">
+                <source>regulation.website_url.form.url</source>
+                <target>Lien vers la page ZFE</target>
+            </trans-unit>
+            <trans-unit id="regulation.website_url.form.url.help">
+                <source>regulation.website_url.form.url.help</source>
+                <target>Par exemple : https://www.ma-collectivite.fr/zfe</target>
+            </trans-unit>
             <trans-unit id="regulation.import">
                 <source>regulation.import</source>
                 <target>Arrêté officiel</target>
@@ -2444,13 +2472,41 @@
                 <source>regulation.vehicle_set.type.heavyGoodsVehicle</source>
                 <target>Poids</target>
             </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.heavyGoodsVehicle.zfe">
+                <source>regulation.vehicle_set.type.heavyGoodsVehicle.zfe</source>
+                <target>Poids-lourds</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.passengerCar">
+                <source>regulation.vehicle_set.type.passengerCar</source>
+                <target>Véhicules particuliers</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.lightCommercialVehicle">
+                <source>regulation.vehicle_set.type.lightCommercialVehicle</source>
+                <target>Véhicules utilitaires légers</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.bus">
+                <source>regulation.vehicle_set.type.bus</source>
+                <target>Autobus et autocars</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.type.motorcycle">
+                <source>regulation.vehicle_set.type.motorcycle</source>
+                <target>2, 3, 4 roues à moteur</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.zfe_categories">
+                <source>regulation.vehicle_set.zfe_categories</source>
+                <target>Catégories de véhicules</target>
+            </trans-unit>
+            <trans-unit id="regulation.vehicle_set.zfe_categories.help">
+                <source>regulation.vehicle_set.zfe_categories.help</source>
+                <target>Spécifier les catégories de véhicules pour lesquelles la restriction s'applique :</target>
+            </trans-unit>
             <trans-unit id="regulation.vehicle_set.type.dimensions">
                 <source>regulation.vehicle_set.type.dimensions</source>
                 <target>Gabarit</target>
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.critair">
                 <source>regulation.vehicle_set.critair</source>
-                <target>Catégorie Crit'Air</target>
+                <target>Catégories Crit'Air</target>
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.critair.help">
                 <source>regulation.vehicle_set.critair.help</source>
@@ -2467,7 +2523,7 @@
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.type.critair0">
                 <source>regulation.vehicle_set.type.critair0</source>
-                <target>Crit'Air 0 / Véhicule électrique</target>
+                <target>Crit'Air 0 (Véhicule électrique)</target>
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.type.critair1">
                 <source>regulation.vehicle_set.type.critair1</source>

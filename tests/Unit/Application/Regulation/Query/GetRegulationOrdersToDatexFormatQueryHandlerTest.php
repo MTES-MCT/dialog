@@ -86,6 +86,10 @@ final class GetRegulationOrdersToDatexFormatQueryHandlerTest extends TestCase
         $regulationOrderRecord1 = $this->createMock(RegulationOrderRecord::class);
 
         $regulationOrder1 = $this->createMock(RegulationOrder::class);
+        // Arrêté ZFE : ses restrictions cumulent catégories Crit'Air et catégories de véhicules
+        $regulationOrder1
+            ->method('isZfe')
+            ->willReturn(true);
         $regulationOrderRecord1
             ->expects(self::once())
             ->method('getSource')
@@ -686,12 +690,14 @@ final class GetRegulationOrdersToDatexFormatQueryHandlerTest extends TestCase
                                 new DatexVehicleConditionView('critair4'),
                                 new DatexVehicleConditionView(VehicleTypeEnum::OTHER->value, otherTypeText: 'Trottinettes'),
                             ],
+                            isZfe: true,
                         ),
                         new DatexTrafficRegulationView(
                             type: MeasureTypeEnum::NO_ENTRY->value,
                             locationConditions: [$locationView2],
                             validityConditions: [$validityView2],
                             vehicleConditions: [],
+                            isZfe: true,
                         ),
                     ],
                 ),

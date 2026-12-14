@@ -80,4 +80,25 @@ final class SaveRegulationGeneralInfoCommandTest extends TestCase
         $command->cleanOtherCategoryText();
         $this->assertSame('Will be kept', $command->otherCategoryText);
     }
+
+    public function testCleanWebsiteUrl(): void
+    {
+        // Le site de la collectivité est propre aux arrêtés ZFE
+        $command = new SaveRegulationGeneralInfoCommand();
+        $command->subject = RegulationSubjectEnum::ROAD_MAINTENANCE->value;
+        $command->websiteUrl = 'https://www.exemple.fr/zfe';
+        $command->cleanWebsiteUrl();
+        $this->assertNull($command->websiteUrl);
+
+        $command = new SaveRegulationGeneralInfoCommand();
+        $command->subject = RegulationSubjectEnum::ZFE->value;
+        $command->websiteUrl = 'https://www.exemple.fr/zfe';
+        $command->cleanWebsiteUrl();
+        $this->assertSame('https://www.exemple.fr/zfe', $command->websiteUrl);
+
+        // Un lien vidé dans le formulaire est supprimé
+        $command->websiteUrl = '';
+        $command->cleanWebsiteUrl();
+        $this->assertNull($command->websiteUrl);
+    }
 }

@@ -85,8 +85,8 @@ final class SaveGeneralInfoController extends AbstractRegulationController
             // et les champs de période des formulaires de mesure ; l'objet ZFE restreint
             // les choix de ces formulaires : les blocs de mesure sont re-rendus par le
             // stream quand l'un ou l'autre change.
-            $measureFormsOutdated = $command->category !== $initialCategory
-                || $regulationOrderRecord->getRegulationOrder()->isZfe() !== $wasZfe;
+            $zfeChanged = $regulationOrderRecord->getRegulationOrder()->isZfe() !== $wasZfe;
+            $measureFormsOutdated = $command->category !== $initialCategory || $zfeChanged;
             $request->setRequestFormat(TurboBundle::STREAM_FORMAT);
 
             return new Response(
@@ -97,6 +97,7 @@ final class SaveGeneralInfoController extends AbstractRegulationController
                         'canEdit' => $generalInfo->isSourceDialog(),
                         'regulationOrderRecord' => $regulationOrderRecord,
                         'measureFormsOutdated' => $measureFormsOutdated,
+                        'zfeChanged' => $zfeChanged,
                         'measures' => $measureFormsOutdated ? $this->queryBus->handle(new GetMeasuresQuery($uuid)) : [],
                         'canDelete' => $this->canDeleteMeasures->isSatisfiedBy($regulationOrderRecord),
                     ],

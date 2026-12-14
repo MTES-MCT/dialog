@@ -51,7 +51,11 @@
     'forbidden-circle',
     'noovertake-circle',
     'noparking-circle',
-    'community'
+    'community',
+    'passenger-car',
+    'light-commercial-vehicle',
+    'bus',
+    'motorcycle'
 ) {
     .fr-icon-x-#{$extraIcon}::before {
         mask-image: url('../../../../public/images/icons/#{$extraIcon}.svg');

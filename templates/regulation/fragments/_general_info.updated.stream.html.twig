@@ -31,6 +31,20 @@
     </turbo-stream>
 {% endif %}
 
+{# Le bloc « Site de la collectivité » n'existe que pour un arrêté ZFE : il suit l'objet de l'arrêté #}
+{% if zfeChanged %}
+    <turbo-stream action="replace" target="block_website_url">
+        <template>
+            {% include 'regulation/fragments/_website_url.html.twig' with {
+                uuid: generalInfo.uuid,
+                isZfe: generalInfo.subject == 'zfe',
+                websiteUrl: generalInfo.websiteUrl,
+                canEdit,
+            } only %}
+        </template>
+    </turbo-stream>
+{% endif %}
+
 <turbo-stream action="update" target="block_publication">
     <template>
         {% include 'regulation/fragments/_publication_button.html.twig' with { canPublish: true, uuid: generalInfo.uuid, regulationOrderRecord, publishLabel: 'regulation.publish_changes'|trans } only %}

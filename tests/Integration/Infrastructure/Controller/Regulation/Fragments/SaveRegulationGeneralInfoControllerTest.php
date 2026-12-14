@@ -124,8 +124,12 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
             ['replace', 'block_general_info'],
             ['update', 'regulation-detail'],
             ['replace', 'block_measure'],
+            ['replace', 'block_website_url'],
             ['update', 'block_publication'],
         ], $streams);
+
+        // Le bloc « Site de la collectivité » apparaît avec l'objet ZFE
+        $this->assertSame('Site de la collectivité', $crawler->filter('turbo-stream[target="block_website_url"] h3')->text());
 
         // Le formulaire d'ajout de mesure est re-rendu avec les seuls types de restriction d'une ZFE
         $this->assertSame(

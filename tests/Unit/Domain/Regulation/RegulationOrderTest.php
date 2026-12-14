@@ -37,6 +37,7 @@ final class RegulationOrderTest extends TestCase
         $this->assertNull($regulationOrder->getSubject());
         $this->assertFalse($regulationOrder->isPermanent());
         $this->assertFalse($regulationOrder->isZfe());
+        $this->assertNull($regulationOrder->getWebsiteUrl());
         $this->assertSame($regulationOrderTemplate, $regulationOrder->getRegulationOrderTemplate());
     }
 
@@ -48,9 +49,20 @@ final class RegulationOrderTest extends TestCase
             category: RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
             title: 'Zone à faibles émissions',
             subject: RegulationSubjectEnum::ZFE->value,
+            websiteUrl: 'https://www.exemple.fr/zfe',
         );
 
         $this->assertTrue($regulationOrder->isZfe());
+        $this->assertSame('https://www.exemple.fr/zfe', $regulationOrder->getWebsiteUrl());
+
+        $regulationOrder->update(
+            identifier: 'ZFE/2023',
+            category: RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            title: 'Zone à faibles émissions',
+            subject: RegulationSubjectEnum::ZFE->value,
+            websiteUrl: 'https://www.exemple.fr/zfe-2',
+        );
+        $this->assertSame('https://www.exemple.fr/zfe-2', $regulationOrder->getWebsiteUrl());
     }
 
     public function testUpdate(): void

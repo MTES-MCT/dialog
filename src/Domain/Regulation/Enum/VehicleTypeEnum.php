@@ -27,7 +27,15 @@ enum VehicleTypeEnum: string
     case DESSERTE_LOCALE = 'desserteLocale';
     // Mapped to DATEX II DriverCondition with driverCharacteristicsType=localResident
     case LOCAL_RESIDENT = 'localResident';
+    // Catégories de véhicules des arrêtés ZFE. Les valeurs sont celles du VehicleTypeEnum de DATEX II.
+    case PASSENGER_CAR = 'passengerCar'; // Véhicules particuliers
+    case LIGHT_COMMERCIAL_VEHICLE = 'lightCommercialVehicle'; // Véhicules utilitaires légers
+    case BUS = 'bus'; // Autobus et autocars
+    case MOTORCYCLE = 'motorcycle'; // 2, 3 et 4 roues à moteur
 
+    /**
+     * Tous les types de véhicules qu'une restriction peut viser.
+     */
     public static function restrictedCases(): array
     {
         return [
@@ -35,7 +43,42 @@ enum VehicleTypeEnum: string
             VehicleTypeEnum::DIMENSIONS,
             VehicleTypeEnum::CRITAIR,
             VehicleTypeEnum::HAZARDOUS_MATERIALS,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
             VehicleTypeEnum::OTHER,
+        ];
+    }
+
+    /**
+     * Types proposés dans un arrêté de zone à faibles émissions (ZFE) : les catégories Crit'Air,
+     * puis les catégories de véhicules dans l'ordre d'affichage.
+     */
+    public static function zfeRestrictedCases(): array
+    {
+        return [
+            VehicleTypeEnum::CRITAIR,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::HEAVY_GOODS_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
+            VehicleTypeEnum::OTHER,
+        ];
+    }
+
+    /**
+     * Types réservés aux arrêtés ZFE : ils ne sont pas proposés dans le formulaire des autres arrêtés.
+     */
+    public static function zfeOnlyRestrictedCases(): array
+    {
+        return [
+            VehicleTypeEnum::CRITAIR,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
         ];
     }
 
