@@ -69,7 +69,7 @@ class ApiOrganizationFetcher implements ApiOrganizationFetcherInterface
         }
 
         $result = $data['results'][0];
-        ['codeType' => $codeType, 'code' => $code] = $this->getOrganizationCodes($result);
+        ['codeType' => $codeType, 'code' => $code] = $this->getOrganizationCodes($siret, $result);
 
         $departmentName = null;
         $departmentCode = null;
@@ -110,7 +110,7 @@ class ApiOrganizationFetcher implements ApiOrganizationFetcherInterface
      *
      * @see https://id.eaufrance.fr/nsa/606
      */
-    private function getOrganizationCodes(array $result): array
+    private function getOrganizationCodes(string $siret, array $result): array
     {
         $natureJuridique = $result['nature_juridique'];
 
@@ -142,6 +142,6 @@ class ApiOrganizationFetcher implements ApiOrganizationFetcherInterface
             ];
         }
 
-        throw new OrganizationNotFoundException();
+        throw new OrganizationNotFoundException(\sprintf('Unsupported organization legal nature "%s" for SIRET %s', $natureJuridique, $siret));
     }
 }
