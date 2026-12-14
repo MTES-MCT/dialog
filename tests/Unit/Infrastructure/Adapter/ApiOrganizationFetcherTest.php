@@ -270,6 +270,7 @@ final class ApiOrganizationFetcherTest extends TestCase
     public function testFindBySiretUnsupportedOrganizationType(): void
     {
         $this->expectException(OrganizationNotFoundException::class);
+        $this->expectExceptionMessage('Unsupported organization legal nature "9999" for SIRET 98765432101234');
 
         $this->geoApiClient
             ->expects($this->never())
