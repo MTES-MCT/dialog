@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Application\Regulation\Command;
 
 use App\Application\CommandBusInterface;
 use App\Application\DateUtilsInterface;
+use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\IdFactoryInterface;
 use App\Application\Regulation\Command\Location\DeleteLocationCommand;
 use App\Application\Regulation\Command\Location\SaveLocationCommand;
@@ -114,6 +116,47 @@ final class SaveMeasureCommandHandlerTest extends TestCase
         $result = $handler($command);
 
         $this->assertSame($createdMeasure, $result);
+    }
+
+    public function testCreateRejectingFailingLocationsStillFailsOnGeocodingOutage(): void
+    {
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $this->measureRepository
+            ->expects(self::once())
+            ->method('add')
+            ->willReturn($this->createMock(Measure::class));
+
+        $notFoundLocationCommand = new SaveLocationCommand();
+        $outageLocationCommand = new SaveLocationCommand();
+        $notFound = new GeocodingFailureException('no result');
+        $outage = new GeocodingUnavailableException('server error: HTTP 503');
+
+        $this->commandBus
+            ->expects(self::exactly(2))
+            ->method('handle')
+            ->willReturnCallback(static fn ($command) => throw ($command === $notFoundLocationCommand ? $notFound : $outage));
+
+        $handler = new SaveMeasureCommandHandler(
+            $this->idFactory,
+            $this->measureRepository,
+            $this->commandBus,
+            $this->dateUtils,
+        );
+
+        $command = new SaveMeasureCommand($regulationOrder);
+        $command->type = MeasureTypeEnum::NO_ENTRY->value;
+        $command->locations = [$notFoundLocationCommand, $outageLocationCommand];
+        $command->rejectFailingLocations = true;
+
+        try {
+            $handler($command);
+            $this->fail('Expected GeocodingUnavailableException');
+        } catch (GeocodingUnavailableException $e) {
+            $this->assertSame($outage, $e);
+        }
+
+        // La donnée introuvable est rejetée, la panne ne l'est pas.
+        $this->assertSame([0 => $notFound], $command->rejectedLocations);
     }
 
     public function testCreateWithCreatedCommand(): void

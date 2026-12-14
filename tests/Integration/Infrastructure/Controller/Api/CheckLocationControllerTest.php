@@ -68,6 +68,26 @@ final class CheckLocationControllerTest extends AbstractWebTestCase
         $this->assertArrayNotHasKey('geometry', $data);
     }
 
+    public function testGeocodingOutageReturns503(): void
+    {
+        $data = $this->check([
+            'roadType' => 'lane',
+            'namedStreet' => [
+                'cityCode' => '44195',
+                'cityLabel' => 'Savenay (44260)',
+                'roadBanId' => '44195_0137',
+                'roadName' => 'Route du Grand Brossais',
+                'fromHouseNumber' => '503', // API Adresse renvoie une erreur HTTP 503 (cf. APIAdresseMockClient)
+                'toHouseNumber' => '37bis',
+                'direction' => 'BOTH',
+            ],
+        ]);
+
+        $this->assertResponseStatusCodeSame(503);
+        $this->assertSame(503, $data['status']);
+        $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $data['detail']);
+    }
+
     public function testLaneGeocodingFailure(): void
     {
         $data = $this->check([

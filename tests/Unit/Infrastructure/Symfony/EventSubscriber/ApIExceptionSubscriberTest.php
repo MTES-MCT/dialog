@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Infrastructure\Symfony\EventSubscriber;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\EmptyRoadBanIdException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\Exception\OrganizationCannotInterveneOnGeometryException;
@@ -50,6 +51,7 @@ class ApIExceptionSubscriberTest extends TestCase
                     'regulation.location.error.abscissa_out_of_range' => 'Abscissa out of range',
                     'regulation.location.error.numbered_road_geocoding_failed' => 'Road geocoding failed',
                     'regulation.location.error.geocoding_failed' => 'Geocoding failed',
+                    'regulation.location.error.geocoding_unavailable' => 'Geocoding unavailable',
                     'regulation.location.error.organization_cannot_intervene_on_geometry' => 'Organization cannot intervene',
                 ];
 
@@ -249,6 +251,32 @@ class ApIExceptionSubscriberTest extends TestCase
         $this->assertEquals(400, $response->getStatusCode());
         $data = json_decode($response->getContent(), true);
         $this->assertEquals('Geocoding failed', $data['detail']);
+    }
+
+    public function testGeocodingUnavailableExceptionReturns503(): void
+    {
+        $this->setupTranslatorMock();
+
+        $kernel = $this->createMock(KernelInterface::class);
+        $request = $this->createMock(Request::class);
+        $request->expects(self::once())->method('getPathInfo')->willReturn('/api/test');
+
+        $exception = new GeocodingUnavailableException('server error: HTTP 503');
+        $event = new ExceptionEvent($kernel, $request, KernelInterface::MAIN_REQUEST, $exception);
+
+        $this->logger
+            ->expects(self::once())
+            ->method('error')
+            ->with('Geocoding service unavailable', ['exception' => $exception]);
+
+        $this->subscriber->onKernelException($event);
+
+        $response = $event->getResponse();
+        $this->assertNotNull($response);
+        $this->assertEquals(503, $response->getStatusCode());
+        $this->assertSame('60', $response->headers->get('Retry-After'));
+        $data = json_decode($response->getContent(), true);
+        $this->assertEquals(['status' => 503, 'detail' => 'Geocoding unavailable'], $data);
     }
 
     public function testOrganizationCannotInterveneOnGeometryExceptionReturns400(): void

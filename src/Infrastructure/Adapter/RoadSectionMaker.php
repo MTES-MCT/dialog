@@ -7,6 +7,7 @@ namespace App\Infrastructure\Adapter;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\EndAbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\RoadGeocodingFailureException;
 use App\Application\Exception\StartAbscissaOutOfRangeException;
 use App\Application\LineSectionMakerInterface;
@@ -40,6 +41,8 @@ final class RoadSectionMaker implements RoadSectionMakerInterface
                 ->computeReferencePoint($roadType, $administrator, $roadNumber, $fromDepartmentCode, $fromPointNumber, $fromSide, $fromAbscissa);
         } catch (AbscissaOutOfRangeException $e) {
             throw new StartAbscissaOutOfRangeException($roadType, previous: $e);
+        } catch (GeocodingUnavailableException $e) {
+            throw $e;
         } catch (GeocodingFailureException $e) {
             throw new RoadGeocodingFailureException($roadType, previous: $e);
         }
@@ -49,6 +52,8 @@ final class RoadSectionMaker implements RoadSectionMakerInterface
                 ->computeReferencePoint($roadType, $administrator, $roadNumber, $toDepartmentCode, $toPointNumber, $toSide, $toAbscissa);
         } catch (AbscissaOutOfRangeException $e) {
             throw new EndAbscissaOutOfRangeException($roadType, previous: $e);
+        } catch (GeocodingUnavailableException $e) {
+            throw $e;
         } catch (GeocodingFailureException $e) {
             throw new RoadGeocodingFailureException($roadType, previous: $e);
         }
@@ -61,6 +66,8 @@ final class RoadSectionMaker implements RoadSectionMakerInterface
                 $fromCoords,
                 $toCoords,
             );
+        } catch (GeocodingUnavailableException $e) {
+            throw $e;
         } catch (GeocodingFailureException $e) {
             throw new RoadGeocodingFailureException($roadType, previous: $e);
         }

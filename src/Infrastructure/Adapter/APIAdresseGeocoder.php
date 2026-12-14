@@ -6,9 +6,11 @@ namespace App\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingAddressNotFoundException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\GeocoderInterface;
 use App\Domain\Geography\Coordinates;
 use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class APIAdresseGeocoder implements GeocoderInterface
@@ -47,39 +49,44 @@ final class APIAdresseGeocoder implements GeocoderInterface
         $requestUrl = $response->getInfo()['url'];
         $errorMsgPrefix = \sprintf('requesting %s', $requestUrl);
 
-        // Check the response status...
-
-        if ($response->getStatusCode() >= 500) {
-            $message = \sprintf('%s: server error: HTTP %d', $errorMsgPrefix, $response->getStatusCode());
-            throw new GeocodingFailureException($message);
-        }
-
-        if ($response->getStatusCode() >= 400) {
-            $message = \sprintf('%s: client error: HTTP %d', $errorMsgPrefix, $response->getStatusCode());
-            throw new GeocodingFailureException($message);
-        }
-
-        if ($response->getStatusCode() >= 300) {
-            $message = \sprintf('%s: too many redirects: HTTP %d', $errorMsgPrefix, $response->getStatusCode());
-            throw new GeocodingFailureException($message);
-        }
-
-        // API Adresse returns a GeoJSON `FeatureCollection` object.
-        // Decode it carefully according to the spec.
-        // See: https://www.rfc-editor.org/rfc/rfc7946#section-3.3
-
         try {
+            $statusCode = $response->getStatusCode();
+
+            // Check the response status...
+
+            if ($statusCode >= 500 || $statusCode === 429) {
+                $message = \sprintf('%s: server error: HTTP %d', $errorMsgPrefix, $statusCode);
+                throw new GeocodingUnavailableException($message);
+            }
+
+            if ($statusCode >= 400) {
+                $message = \sprintf('%s: client error: HTTP %d', $errorMsgPrefix, $statusCode);
+                throw new GeocodingFailureException($message);
+            }
+
+            if ($statusCode >= 300) {
+                $message = \sprintf('%s: too many redirects: HTTP %d', $errorMsgPrefix, $statusCode);
+                throw new GeocodingUnavailableException($message);
+            }
+
+            // API Adresse returns a GeoJSON `FeatureCollection` object.
+            // Decode it carefully according to the spec.
+            // See: https://www.rfc-editor.org/rfc/rfc7946#section-3.3
+
             $data = $response->toArray(false);
+        } catch (TransportExceptionInterface $exc) {
+            $message = \sprintf('%s: transport error: %s', $errorMsgPrefix, $exc->getMessage());
+            throw new GeocodingUnavailableException($message, previous: $exc);
         } catch (DecodingExceptionInterface $exc) {
             $message = \sprintf('%s: invalid json: %s', $errorMsgPrefix, $exc->getMessage());
-            throw new GeocodingFailureException($message);
+            throw new GeocodingUnavailableException($message, previous: $exc);
         }
 
         // We want $data['features'][0]['geometry']['coordinates'].
 
         if (!\array_key_exists('features', $data)) {
             $message = \sprintf('%s: key error: features', $errorMsgPrefix);
-            throw new GeocodingFailureException($message);
+            throw new GeocodingUnavailableException($message);
         }
 
         if (\count($data['features']) === 0) {
@@ -91,12 +98,12 @@ final class APIAdresseGeocoder implements GeocoderInterface
 
         if (!\array_key_exists('geometry', $point)) {
             $message = \sprintf('%s: key error: geometry', $errorMsgPrefix);
-            throw new GeocodingFailureException($message);
+            throw new GeocodingUnavailableException($message);
         }
 
         if (!\array_key_exists('coordinates', $point['geometry'])) {
             $message = \sprintf('%s: key error: coordinates', $errorMsgPrefix);
-            throw new GeocodingFailureException($message);
+            throw new GeocodingUnavailableException($message);
         }
 
         // GeoJSON uses (longitude, latitude).
@@ -105,7 +112,7 @@ final class APIAdresseGeocoder implements GeocoderInterface
 
         if (\count($lonLat) !== 2) {
             $message = \sprintf('%s: expected 2 coordinates, got %d', $errorMsgPrefix, \count($lonLat));
-            throw new GeocodingFailureException($message);
+            throw new GeocodingUnavailableException($message);
         }
 
         return Coordinates::fromLonLat($lonLat[0], $lonLat[1]);

@@ -88,6 +88,223 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $data = json_decode($response->getContent(), true);
         $this->assertIsArray($data);
         $this->assertArrayHasKey('uuid', $data);
+        $this->assertArrayNotHasKey('rejectedLocations', $data);
+    }
+
+    public function testAddRegulationWithPartiallyRejectedLocations(): void
+    {
+        $client = static::createClient();
+        $headers = ['HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $validLocation = [
+            'roadType' => 'lane',
+            'namedStreet' => [
+                'cityCode' => '93070',
+                'cityLabel' => 'saint ouen sur seine',
+                'roadName' => 'rue eugène berthoud',
+                'direction' => 'BOTH',
+            ],
+        ];
+        $periods = [[
+            'startDate' => '2025-10-16T13:01:02.887Z',
+            'recurrenceType' => 'everyDay',
+            'isPermanent' => true,
+        ]];
+
+        $payload = [
+            'identifier' => 'API-PARTIAL-0001',
+            'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Intégration partielle',
+            'measures' => [
+                [
+                    'type' => 'noEntry',
+                    'periods' => $periods,
+                    'locations' => [
+                        $validLocation,
+                        // Géocodage en échec
+                        [
+                            'roadType' => 'lane',
+                            'namedStreet' => [
+                                'isEntireStreet' => true,
+                                'cityCode' => '59368',
+                                'cityLabel' => 'La Madeleine (59110)',
+                                'roadBanId' => '12345_6789',
+                                'roadName' => 'Rue inconnue',
+                            ],
+                        ],
+                        // Valeur manquante
+                        ['roadType' => 'lane'],
+                    ],
+                ],
+                // Erreur portant sur la mesure (vitesse manquante) : toutes ses localisations sont rejetées
+                [
+                    'type' => 'speedLimitation',
+                    'periods' => $periods,
+                    'locations' => [$validLocation],
+                ],
+            ],
+        ];
+
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(201);
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $rejected = $data['rejectedLocations'];
+        $this->assertCount(3, $rejected);
+
+        $this->assertSame([0, 1], [$rejected[0]['measureIndex'], $rejected[0]['locationIndex']]);
+        $this->assertSame('measures[0].locations[1]', $rejected[0]['errors'][0]['propertyPath']);
+        $this->assertStringStartsWith('Cette adresse n’est pas reconnue.', $rejected[0]['errors'][0]['title']);
+        $this->assertSame('Rue inconnue', $rejected[0]['location']['namedStreet']['roadName']);
+        $this->assertSame(['type' => 'noEntry', 'periods' => $periods], $rejected[0]['measure']);
+
+        $this->assertSame([0, 2], [$rejected[1]['measureIndex'], $rejected[1]['locationIndex']]);
+        $this->assertStringStartsWith('measures[0].locations[2]', $rejected[1]['errors'][0]['propertyPath']);
+        $this->assertSame(['roadType' => 'lane'], $rejected[1]['location']);
+
+        $this->assertSame([1, 0], [$rejected[2]['measureIndex'], $rejected[2]['locationIndex']]);
+        $this->assertSame('measures[1].maxSpeed', $rejected[2]['errors'][0]['propertyPath']);
+
+        // Seule la localisation valide de la première mesure a été intégrée, et l'arrêté est publié
+        $client->request('GET', '/api/regulations/API-PARTIAL-0001', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $regulation = json_decode($client->getResponse()->getContent(), true);
+        $this->assertSame('published', $regulation['status']);
+        $this->assertCount(1, $regulation['measures']);
+        $this->assertSame('noEntry', $regulation['measures'][0]['type']);
+        $this->assertCount(1, $regulation['measures'][0]['locations']);
+
+        // Les rejets sont stockés et consultables par arrêté...
+        $client->request('GET', '/api/regulations/API-PARTIAL-0001/rejected-locations', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $stored = json_decode($client->getResponse()->getContent(), true)['rejectedLocations'];
+        $this->assertCount(3, $stored);
+        $this->assertSame('API-PARTIAL-0001', $stored[0]['identifier']);
+        $this->assertSame($rejected[0]['errors'], $stored[0]['errors']);
+        $this->assertArrayHasKey('createdAt', $stored[0]);
+
+        // ... et pour toute l'organisation
+        $client->request('GET', '/api/rejected-locations', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $all = json_decode($client->getResponse()->getContent(), true)['rejectedLocations'];
+        $this->assertCount(3, array_filter($all, static fn (array $r) => $r['identifier'] === 'API-PARTIAL-0001'));
+
+        $client->request('GET', '/api/regulations/UNKNOWN/rejected-locations', [], [], $headers);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testAddRegulationWithGeocodingOutageFailsEvenWithAcceptWithErrors(): void
+    {
+        $client = static::createClient();
+        $headers = ['HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $periods = [[
+            'startDate' => '2025-10-16T13:01:02.887Z',
+            'recurrenceType' => 'everyDay',
+            'isPermanent' => true,
+        ]];
+
+        $payload = [
+            'identifier' => 'API-GEOCODING-OUTAGE',
+            'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Panne du géocodeur',
+            'measures' => [[
+                'type' => 'noEntry',
+                'periods' => $periods,
+                'locations' => [
+                    [
+                        'roadType' => 'lane',
+                        'namedStreet' => [
+                            'cityCode' => '93070',
+                            'cityLabel' => 'saint ouen sur seine',
+                            'roadName' => 'rue eugène berthoud',
+                            'direction' => 'BOTH',
+                        ],
+                    ],
+                    [
+                        'roadType' => 'lane',
+                        'namedStreet' => [
+                            'cityCode' => '44195',
+                            'cityLabel' => 'Savenay (44260)',
+                            'roadBanId' => '44195_0137',
+                            'roadName' => 'Route du Grand Brossais',
+                            'fromHouseNumber' => '503', // API Adresse renvoie une erreur HTTP 503 (cf. APIAdresseMockClient)
+                            'toHouseNumber' => '37bis',
+                            'direction' => 'BOTH',
+                        ],
+                    ],
+                ],
+            ]],
+        ];
+
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(503);
+        $this->assertResponseHeaderSame('Retry-After', '60');
+        $this->assertSame([
+            'status' => 503,
+            'detail' => 'Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.',
+        ], json_decode($client->getResponse()->getContent(), true));
+
+        // Rien n'est enregistré : l'intégrateur peut renvoyer l'arrêté plus tard.
+        $client->request('GET', '/api/regulations/API-GEOCODING-OUTAGE', [], [], $headers);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testAddRegulationWithInvalidGeoJSONRejectsOnlyThatLocation(): void
+    {
+        $client = static::createClient();
+        $headers = ['HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $periods = [[
+            'startDate' => '2025-10-16T13:01:02.887Z',
+            'recurrenceType' => 'everyDay',
+            'isPermanent' => true,
+        ]];
+        $rawGeoJSONLocation = static fn (string $geometry): array => [
+            'roadType' => 'rawGeoJSON',
+            'rawGeoJSON' => ['label' => 'Tracé libre', 'geometry' => $geometry],
+        ];
+        $validGeometry = '{"type":"LineString","coordinates":[[2.3477,48.9053],[2.3485,48.9049],[2.3493,48.9046]]}';
+
+        $payload = [
+            'identifier' => 'API-PARTIAL-GEOJSON',
+            'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Tracé GeoJSON invalide',
+            'measures' => [
+                [
+                    'type' => 'noEntry',
+                    'periods' => $periods,
+                    'locations' => [
+                        $rawGeoJSONLocation('{"type":"LineString","coordinates":"invalid"}'),
+                        $rawGeoJSONLocation($validGeometry),
+                    ],
+                ],
+                [
+                    'type' => 'noEntry',
+                    'periods' => $periods,
+                    'locations' => [$rawGeoJSONLocation($validGeometry)],
+                ],
+            ],
+        ];
+
+        $client->request('POST', '/api/regulations?acceptWithErrors=true', [], [], ['CONTENT_TYPE' => 'application/json'] + $headers, json_encode($payload));
+
+        $this->assertResponseStatusCodeSame(201);
+        $rejected = json_decode($client->getResponse()->getContent(), true)['rejectedLocations'];
+        $this->assertCount(1, $rejected);
+        $this->assertSame([0, 0], [$rejected[0]['measureIndex'], $rejected[0]['locationIndex']]);
+        $this->assertSame('measures[0].locations[0].rawGeoJSON.geometry', $rejected[0]['errors'][0]['propertyPath']);
+
+        $client->request('GET', '/api/regulations/API-PARTIAL-GEOJSON', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $measures = json_decode($client->getResponse()->getContent(), true)['measures'];
+        $this->assertCount(2, $measures);
+        $this->assertCount(1, $measures[0]['locations']);
+        $this->assertCount(1, $measures[1]['locations']);
     }
 
     public function testAddRegulationWithOneWayRawGeoJSON(): void
@@ -369,6 +586,61 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertIsArray($data);
         $this->assertSame(400, $data['status']);
         $this->assertSame('Aucune rue n\'a été trouvée à l\'intérieur de la zone dessinée. Modifiez le tracé pour qu\'il contienne au moins une rue.', $data['detail']);
+    }
+
+    public function testAddRegulationZoneWithoutStreetsWithAcceptWithErrors(): void
+    {
+        $client = static::createClient();
+
+        $payload = [
+            'identifier' => 'F2025/zone-sans-rue',
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Zone sans rue',
+            'measures' => [[
+                'type' => 'noEntry',
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                    'isPermanent' => true,
+                ]],
+                'locations' => [[
+                    'roadType' => 'zone',
+                    'zone' => [
+                        'label' => 'Zone sans rue',
+                        'geometry' => '{"type":"Polygon","coordinates":[[[2.4013,48.943],[2.4027,48.943],[2.4027,48.944],[2.4013,48.944],[2.4013,48.943]]]}',
+                    ],
+                ]],
+            ]],
+        ];
+
+        $client->request(
+            'POST',
+            '/api/regulations?acceptWithErrors=true',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_CLIENT_ID' => 'clientId',
+                'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+            ],
+            json_encode($payload),
+        );
+
+        // Seule localisation rejetée : l'arrêté n'est pas enregistré
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertResponseHeaderSame('content-type', 'application/json');
+
+        $data = json_decode($client->getResponse()->getContent(), true);
+        $this->assertIsArray($data);
+        $this->assertSame(422, $data['status']);
+        $this->assertCount(1, $data['rejectedLocations']);
+        $this->assertSame([[
+            'propertyPath' => 'measures[0].locations[0]',
+            'title' => 'Aucune rue n\'a été trouvée à l\'intérieur de la zone dessinée. Modifiez le tracé pour qu\'il contienne au moins une rue.',
+        ]], $data['rejectedLocations'][0]['errors']);
+        $this->assertSame('zone', $data['rejectedLocations'][0]['location']['roadType']);
     }
 
     public function testAddRegulationWithInvalidCredentials(): void

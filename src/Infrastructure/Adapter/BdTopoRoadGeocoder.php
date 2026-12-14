@@ -7,6 +7,7 @@ namespace App\Infrastructure\Adapter;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingAddressNotFoundException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\RoadGeocodingFailureException;
 use App\Application\IntersectionGeocoderInterface;
@@ -16,6 +17,9 @@ use App\Domain\Geography\Coordinates;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\ConnectionException;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\RetryableException;
 
 final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeocoderInterface
 {
@@ -39,7 +43,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Road line query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Road line query has failed', $exc);
         }
 
         if ($rows && $rows[0]['geometry']) {
@@ -59,7 +63,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Road line query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Road line query has failed', $exc);
         }
 
         if ($rows && $rows[0]['geometry']) {
@@ -123,7 +127,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 $types,
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('City geometry query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('City geometry query has failed', $exc);
         }
 
         if ($rows && $rows[0]['geometry']) {
@@ -152,7 +156,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ['city_codes' => ArrayParameterType::STRING],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('City bbox query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('City bbox query has failed', $exc);
         }
 
         // ST_Extent vaut NULL quand aucune voie ne correspond : la commune est inconnue de BD TOPO.
@@ -219,7 +223,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 $params,
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Geometry subtraction query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Geometry subtraction query has failed', $exc);
         }
 
         if ($rows && $rows[0]['geometry']) {
@@ -325,7 +329,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Numbered road query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Numbered road query has failed', $exc);
         }
 
         $results = [];
@@ -362,6 +366,10 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
+            if (self::isUnavailable($exc)) {
+                throw self::queryFailure('Numbered road query has failed', $exc);
+            }
+
             throw new RoadGeocodingFailureException($roadType, \sprintf('Numbered road query has failed: %s', $exc->getMessage()), previous: $exc);
         }
 
@@ -410,7 +418,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Reference points query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Reference points query has failed', $exc);
         }
 
         $results = [];
@@ -459,7 +467,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Reference points geometry query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Reference points geometry query has failed', $exc);
         }
 
         $features = [];
@@ -682,7 +690,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Reference point query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Reference point query has failed', $exc);
         }
 
         if (!$row) {
@@ -729,7 +737,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Sides query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Sides query has failed', $exc);
         }
 
         $sides = [];
@@ -761,7 +769,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Intersecting road names query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Intersecting road names query has failed', $exc);
         }
 
         $namedStreets = [];
@@ -796,7 +804,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Intersecting road names query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Intersecting road names query has failed', $exc);
         }
 
         if (!$rows) {
@@ -852,7 +860,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Sections in area query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Sections in area query has failed', $exc);
         }
 
         if (!$row['geom']) {
@@ -891,7 +899,7 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
                 ],
             );
         } catch (\Exception $exc) {
-            throw new GeocodingFailureException(\sprintf('Nearby streets query has failed: %s', $exc->getMessage()), previous: $exc);
+            throw self::queryFailure('Nearby streets query has failed', $exc);
         }
 
         $results = [];
@@ -906,5 +914,29 @@ final class BdTopoRoadGeocoder implements RoadGeocoderInterface, IntersectionGeo
         usort($results, fn ($a, $b) => $a['distance'] <=> $b['distance']);
 
         return $results;
+    }
+
+    private static function queryFailure(string $message, \Exception $exc): GeocodingFailureException
+    {
+        $message = \sprintf('%s: %s', $message, $exc->getMessage());
+
+        return self::isUnavailable($exc)
+            ? new GeocodingUnavailableException($message, previous: $exc)
+            : new GeocodingFailureException($message, previous: $exc);
+    }
+
+    /**
+     * Distingue une panne de la base BD TOPO (connexion, surcharge, timeout...) d'une erreur
+     * de requête liée aux données transmises (ex. géométrie invalide).
+     */
+    private static function isUnavailable(\Exception $exc): bool
+    {
+        if ($exc instanceof ConnectionException || $exc instanceof RetryableException) {
+            return true;
+        }
+
+        // Classes SQLSTATE : 08 (connexion), 53 (ressources insuffisantes), 57 (intervention opérateur, dont timeout)
+        return $exc instanceof DriverException
+            && \in_array(substr((string) $exc->getSQLState(), 0, 2), ['08', '53', '57'], true);
     }
 }

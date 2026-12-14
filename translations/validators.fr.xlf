@@ -18,6 +18,10 @@
                 <source>regulation.location.error.geocoding_failed</source>
                 <target>Cette adresse n’est pas reconnue. Vérifier le nom de la voie, et les numéros de début et fin.</target>
             </trans-unit>
+            <trans-unit id="regulation.location.error.geocoding_unavailable">
+                <source>regulation.location.error.geocoding_unavailable</source>
+                <target>Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.</target>
+            </trans-unit>
             <trans-unit id="regulation.storage.error.file_or_url_required">
                 <source>regulation.storage.error.file_or_url_required</source>
                 <target>Veuillez importer un fichier ou renseigner un lien URL.</target>

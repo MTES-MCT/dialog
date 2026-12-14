@@ -48,3 +48,6 @@ tests/tmp
 docker-compose.override.yml
 tools/__pycache__/
 dump/
+
+# Python
+__pycache__/

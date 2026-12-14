@@ -22,17 +22,24 @@ final class ValidGeoJsonGeometryConstraintValidator extends ConstraintValidator
             throw new UnexpectedValueException($constraint, ValidGeoJsonGeometryConstraint::class);
         }
 
+        // Transaction imbriquée (savepoint) : une erreur SQL ne doit pas interrompre la transaction englobante,
+        // sinon toutes les requêtes suivantes échouent (ex. autres tracés d'un même arrêté envoyé via l'API).
+        $this->connection->beginTransaction();
+
         try {
             $this->connection->fetchAssociative(
                 'SELECT ST_GeomFromGeoJSON(:value)',
                 ['value' => $value],
             );
         } catch (\Exception $e) {
+            $this->connection->rollBack();
             $this->context->buildViolation('geojson.error.invalid_geometry')
                 ->addViolation();
 
             return;
         }
+
+        $this->connection->commit();
 
         if ($value === null || $value === '' || !$constraint->types) {
             return;

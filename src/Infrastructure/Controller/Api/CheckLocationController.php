@@ -6,6 +6,7 @@ namespace App\Infrastructure\Controller\Api;
 
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\Exception\OrganizationCannotInterveneOnGeometryException;
@@ -132,6 +133,17 @@ final class CheckLocationController
             ],
         ),
     )]
+    #[OA\Response(
+        response: 503,
+        description: 'Service de géocodage momentanément indisponible (panne, et non donnée introuvable) : réessayer plus tard (voir l\'en-tête `Retry-After`)',
+        content: new OA\JsonContent(
+            type: 'object',
+            properties: [
+                new OA\Property(property: 'status', type: 'integer', example: 503),
+                new OA\Property(property: 'detail', type: 'string', example: 'Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.'),
+            ],
+        ),
+    )]
     public function __invoke(
         #[MapRequestPayload] SaveLocationDTO $dto,
     ): JsonResponse {
@@ -156,6 +168,8 @@ final class CheckLocationController
             );
         } catch (ZoneWithoutStreetsException) {
             return $this->refused('zone_without_streets');
+        } catch (GeocodingUnavailableException $e) {
+            throw $e;
         } catch (GeocodingFailureException $e) {
             return $this->refused($this->getGeocodingFailureReason($e));
         }

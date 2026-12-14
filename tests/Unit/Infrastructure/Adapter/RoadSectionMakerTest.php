@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Infrastructure\Adapter;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\EndAbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\RoadGeocodingFailureException;
 use App\Application\Exception\StartAbscissaOutOfRangeException;
 use App\Application\LineSectionMakerInterface;
@@ -292,5 +293,60 @@ final class RoadSectionMakerTest extends TestCase
             $toSide,
             $toAbscissa,
         );
+    }
+
+    private function provideGeocodingUnavailable(): array
+    {
+        return [
+            'fromPoint' => [1],
+            'toPoint' => [2],
+            'lineSection' => [3],
+        ];
+    }
+
+    /**
+     * @dataProvider provideGeocodingUnavailable
+     */
+    public function testComputeSectionGeocodingUnavailableIsRethrown(int $failingCall): void
+    {
+        $error = new GeocodingUnavailableException('outage');
+        $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
+        $geocoder = $this->createMock(RoadGeocoderInterface::class);
+        $roadSectionMaker = new RoadSectionMaker($lineSectionMaker, $geocoder);
+
+        $calls = 0;
+        $geocoder
+            ->method('computeReferencePoint')
+            ->willReturnCallback(function () use (&$calls, $failingCall, $error) {
+                if (++$calls === $failingCall) {
+                    throw $error;
+                }
+
+                return $this->fromCoords;
+            });
+
+        $lineSectionMaker
+            ->method('computeSection')
+            ->willThrowException($error);
+
+        try {
+            $roadSectionMaker->computeSection(
+                'geometry',
+                RoadTypeEnum::DEPARTMENTAL_ROAD->value,
+                'Ardèche',
+                'D110',
+                null,
+                '1',
+                'U',
+                0,
+                null,
+                '5',
+                'U',
+                150,
+            );
+            $this->fail('Expected exception');
+        } catch (GeocodingUnavailableException $e) {
+            $this->assertSame($error, $e);
+        }
     }
 }

@@ -72,8 +72,8 @@ La BD TOPO EXPRESS est millésimée. Une nouvelle version sort **tous les 15 jou
 
 En production (et dans la CI), la mise à jour **ne dézippe pas** l'intégralité de l'archive (ce qui représenterait ~140 Go). Le workflow `bdtopo_update` est découpé en trois jobs, suivis d'un job `notify` :
 
-1. **`prepare`** : les 6 parties de l'archive multi-volume `.7z.001` … `.7z.006` (~21 Go au total) sont téléchargées depuis l'IGN, puis **seuls les geopackages des tables cibles** (celles de `tools/bdtopo_update.config.json`) sont extraits sur le disque du runner. Ils sont ensuite uploadés sur notre bucket S3 (Outscale) sous `bdtopo/<table>.gpkg`, accompagnés d'un manifest `bdtopo/manifest.json` (millésime, chemins, tailles).
-2. **`import`** : un job par table, en parallèle. Chaque job télécharge le geopackage de sa table depuis S3 sur son disque local, ouvre un tunnel vers la base cible et l'importe avec `ogr2ogr` (`-overwrite`), **sans** recréer les index (`--skip-migrate`).
+1. **`prepare`** : les archives de la France métropolitaine (6 parties `.7z.001` … `.7z.006`, ~21 Go) et des autres territoires (Guadeloupe, Martinique, Guyane, La Réunion, Mayotte, Saint-Pierre-et-Miquelon, Saint-Barthélemy, Saint-Martin : un `.7z` de quelques dizaines de Mo chacun) sont listées via le [flux Atom de la Géoplateforme](https://data.geopf.fr/telechargement/resource/BDTOPO_EXPRESS) puis téléchargées, une archive à la fois. Pour chacune, **seuls les geopackages des tables cibles** (celles de `tools/bdtopo_update.config.json`) sont extraits sur le disque du runner, puis uploadés sur notre bucket S3 (Outscale) sous `bdtopo/<territoire>/<table>.gpkg` (ex. `bdtopo/FXX/troncon_de_route.gpkg`). Un manifest `bdtopo/manifest.json` (millésime, territoires, chemins, tailles) les accompagne.
+2. **`import`** : un job par table, en parallèle. Chaque job télécharge depuis S3 les geopackages de sa table (un par territoire), ouvre un tunnel vers la base cible et les importe avec `ogr2ogr` : `-overwrite` pour le premier, `-append` pour les suivants, avec reprojection en EPSG:4326 (les territoires d'outre-mer sont livrés dans leur projection UTM locale). Les index ne sont **pas** recréés (`--skip-migrate`).
 3. **`finalize`** : une fois toutes les tables importées, recrée l'ensemble des index, extensions et fonctions, et enregistre le millésime lu dans le manifest S3. `ogr2ogr -overwrite` recrée les tables : sans cette étape, la base n'a plus d'index.
 4. **`notify`** : s'exécute toujours, même en cas d'échec ou d'annulation, et publie le résultat sur Tchap via la commande `app:bdtopo:notify`. Le message indique si la mise à jour a réussi, échoué ou été annulée, le millésime (lu dans le manifest S3 par `prepare`), les étapes en échec, et le lien vers l'exécution GitHub Actions.
 
@@ -121,7 +121,7 @@ Cette section explique comment mettre à jour une base BDTOPO locale pour tester
      -y
    ```
 
-   Le mode `--local-archive` télécharge les 6 parties de l'archive, les **concatène en un seul `.7z` dans `dump/`**, puis importe chaque geopackage **directement depuis l'archive** via GDAL `/vsi7z/`, sans dézipper les ~140 Go. C'est la méthode recommandée pour tester en local (pas de S3 requis).
+   Le mode `--local-archive` télécharge les archives de tous les territoires (ou seulement ceux passés à `--zones`, ex. `--zones FXX MTQ`), **concatène les 6 parties de la métropole en un seul `.7z` dans `dump/`**, puis importe chaque geopackage **directement depuis l'archive** via GDAL `/vsi7z/`, sans dézipper les ~140 Go. C'est la méthode recommandée pour tester en local (pas de S3 requis).
 
    :information_source: **Note** : Le téléchargement peut prendre du temps (~40 Go compressé). Il faut prévoir l'espace disque pour l'archive concaténée dans `dump/`. Le script affiche une barre de progression.
 
@@ -230,6 +230,7 @@ scalingo login --ssh
 - `--keep-archives` : Conserver les parties .7z après l'extraction
 - `--skip-download` : Ignorer le téléchargement (utiliser les parties `.7z` locales si présentes ; en mode `--s3` sans parties locales, les geopackages et le manifest déjà sur S3 sont réutilisés directement)
 - `--skip-import` : Ignorer l'import (uniquement télécharger/extraire, et uploader sur S3 en mode `--s3`)
+- `--zones ZONE ...` : Territoires à télécharger (défaut : tous). Codes : `FXX` (France métropolitaine), `GLP` (Guadeloupe), `MTQ` (Martinique), `GUF` (Guyane), `REU` (La Réunion), `MYT` (Mayotte), `SPM` (Saint-Pierre-et-Miquelon), `BLM` (Saint-Barthélemy), `MAF` (Saint-Martin)
 - `--prod [2025|2025_2]` : Déployer vers l'environnement de production (`dialog-bdtopo-2025` ou `dialog-bdtopo-2025-2`)
 - `--overwrite` : Réécrire les tables au lieu d'ajouter
 - `--skip-migrate` : Ignorer l'exécution des migrations d'index après l'import
@@ -240,12 +241,12 @@ scalingo login --ssh
 **Options du mode S3** :
 - `--s3` : Activer le pipeline S3 (extraction sélective des geopackages cibles, upload sur S3, import depuis une copie locale)
 - `--s3-bucket` : Bucket S3 cible (défaut : variable d'environnement `S3_BUCKET`)
-- `--s3-prefix` : Préfixe des objets S3 (défaut : `bdtopo`). Les geopackages sont stockés sous `<prefix>/<table>.gpkg` et le manifest sous `<prefix>/manifest.json`
+- `--s3-prefix` : Préfixe des objets S3 (défaut : `bdtopo`). Les geopackages sont stockés sous `<prefix>/<territoire>/<table>.gpkg` et le manifest sous `<prefix>/manifest.json`
 - `--s3-endpoint` : Endpoint S3 (défaut : variable d'environnement `S3_ENDPOINT`)
 - `--s3-region` : Région S3 (défaut : déduite de l'endpoint Outscale, ex. `cloudgouv-eu-west-1`)
 
 **Option du mode archive locale** :
-- `--local-archive` : Concaténer les parties en un seul `.7z` dans `dump/` et importer chaque geopackage directement via GDAL `/vsi7z/` (sans S3 ni extraction des ~140 Go). Recommandé pour tester en local.
+- `--local-archive` : Concaténer les parties en un seul `.7z` par territoire dans `dump/` et importer chaque geopackage directement via GDAL `/vsi7z/` (sans S3 ni extraction des ~140 Go). Recommandé pour tester en local.
 
 **Note importante** :
 Après un `--overwrite`, les migrations d'index sont **automatiquement exécutées** pour recréer tous les index (sauf si `--skip-migrate` est spécifié).
@@ -282,8 +283,8 @@ Voir la liste `"tables"` dans [`tools/bdtopo_update.config.json`](../../tools/bd
 Script d'automatisation complet qui télécharge, dézippe et importe les données BDTOPO EXPRESS.
 
 Ce script :
-1. Récupère automatiquement les URLs de téléchargement depuis la page IGN
-2. Télécharge toutes les parties de l'archive .7z
+1. Récupère automatiquement les URLs de téléchargement depuis le flux Atom de la Géoplateforme (https://data.geopf.fr/telechargement/resource/BDTOPO_EXPRESS), pour la France métropolitaine et les territoires d'outre-mer (option `--zones` pour restreindre)
+2. Télécharge les archives .7z (en respectant la limite d'1 requête/seconde de l'API et en réessayant les erreurs transitoires)
 3. Dézippe les archives (gère les archives multi-volumes)
 4. Appelle `bdtopo_update` pour importer les données
 
@@ -303,11 +304,16 @@ Ce script :
 # Seulement télécharger et dézipper (sans importer)
 ./tools/bdtopo_download_and_update --skip-import
 
+# Ne traiter que la métropole et la Martinique
+./tools/bdtopo_download_and_update --local-archive --zones FXX MTQ --url postgresql://dialog:dialog@localhost:5432/dialog_bdtopo --overwrite -y
+
 # Utiliser des URLs de téléchargement manuelles
 ./tools/bdtopo_download_and_update --urls https://data.geopf.fr/.../file.7z.001 https://data.geopf.fr/.../file.7z.002 ...
 ```
 
 Voir `./tools/bdtopo_download_and_update --help` pour toutes les options.
+
+**Tests** : `make test_tools` lance les tests unitaires du script ([`tools/tests/`](../../tools/tests/), `unittest`, seul `requests` est requis). Le réseau, 7z et S3 y sont simulés. Ils tournent dans le job `tools` du workflow CI.
 
 #### `tools/bdtopo_update`
 

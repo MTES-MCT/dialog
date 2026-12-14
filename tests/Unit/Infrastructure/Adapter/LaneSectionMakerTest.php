@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Infrastructure\Adapter;
 
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\GeocoderInterface;
 use App\Application\IntersectionGeocoderInterface;
@@ -130,6 +131,29 @@ final class LaneSectionMakerTest extends TestCase
             toCoords: null,
             toHouseNumber: null,
             toRoadBanId: '01010_5678',
+        );
+    }
+
+    public function testComputeSectionGeocodingUnavailableIsNotWrapped(): void
+    {
+        $this->expectException(GeocodingUnavailableException::class);
+
+        $this->geocoder
+            ->expects(self::once())
+            ->method('computeCoordinates')
+            ->willThrowException(new GeocodingUnavailableException('server error: HTTP 503'));
+
+        $this->laneSectionMaker->computeSection(
+            $this->fullLaneGeometry,
+            $this->roadBanId,
+            $this->roadName,
+            $this->cityCode,
+            fromCoords: null,
+            fromHouseNumber: '15',
+            fromRoadBanId: null,
+            toCoords: $this->toCoords,
+            toHouseNumber: null,
+            toRoadBanId: null,
         );
     }
 }

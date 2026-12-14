@@ -274,6 +274,9 @@ test_all: ## Run the test suite (with coverage)
 test_js: ## Run JS tests (Vitest)
 	$(BIN_NPM) test
 
+test_tools: ## Run Python tests of the tools/ scripts
+	python3 -m unittest discover -b -s tools/tests -v
+
 ##
 ## ----------------
 ## Blog
