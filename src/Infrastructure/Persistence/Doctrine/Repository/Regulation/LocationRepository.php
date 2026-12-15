@@ -275,7 +275,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $measureDatesCondition,
         );
 
-        return $this->fetchRestrictionsMVT($z, $x, $y, $extraWhere, $parameters, $types);
+        return $this->fetchRestrictionsMVT($z, $x, $y, $extraWhere, $parameters, $types, tileFirst: $startDate || $endDate);
     }
 
     public function findRestrictionsAsMVTForRegulationOrderRecord(
@@ -301,6 +301,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         string $extraWhere,
         array $parameters,
         array $types,
+        bool $tileFirst = false,
     ): string {
         $parameters['z'] = $z;
         $parameters['x'] = $x;
@@ -318,6 +319,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     ST_TileEnvelope(:z, :x, :y) AS geom_3857,
                     ST_Transform(ST_TileEnvelope(:z, :x, :y), 4326) AS geom_4326
             ),
+            %s
             mvtgeom AS (
                 SELECT
                     ST_AsMVTGeom(
@@ -331,7 +333,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     l.uuid::text AS location_uuid,
                     ro.category AS regulation_category,
                     %s AS direction
-                FROM bounds, location AS l
+                FROM bounds, %s AS l
                 INNER JOIN measure AS m ON m.uuid = l.measure_uuid
                 INNER JOIN regulation_order AS ro ON ro.uuid = m.regulation_order_uuid
                 INNER JOIN regulation_order_record AS roc ON ro.uuid = roc.regulation_order_uuid
@@ -343,7 +345,14 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             SELECT COALESCE(ST_AsMVT(mvtgeom.*, \'restrictions\', 4096, \'geom\'), \'\'::bytea) AS mvt
             FROM mvtgeom
             WHERE geom IS NOT NULL',
+            $tileFirst ? 'tile_location AS MATERIALIZED (
+                SELECT loc.*
+                FROM bounds, location AS loc
+                WHERE loc.geometry IS NOT NULL
+                AND loc.geometry && bounds.geom_4326
+            ),' : '',
             self::ONE_WAY_DIRECTION_SQL,
+            $tileFirst ? 'tile_location' : 'location',
             self::DIRECTION_JOINS_SQL,
             $extraWhere,
         );
