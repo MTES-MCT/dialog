@@ -346,7 +346,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             FROM mvtgeom
             WHERE geom IS NOT NULL',
             $tileFirst ? 'tile_location AS MATERIALIZED (
-                SELECT loc.uuid, loc.geometry, loc.measure_uuid
+                SELECT loc.*
                 FROM bounds, location AS loc
                 WHERE loc.geometry IS NOT NULL
                 AND loc.geometry && bounds.geom_4326
