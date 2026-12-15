@@ -618,6 +618,10 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertCount(4, $bbox);
         $this->assertSame('true', $drawMap->attr('data-draw-line-map-persisted-value'));
 
+        // Le contour du territoire de l'organisation est fourni aux cartes de dessin
+        $perimeter = json_decode($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'), true);
+        $this->assertSame('Polygon', $perimeter['type']);
+
         $saveButton = $crawler->selectButton('Valider');
         $form = $saveButton->form();
         $form[$formName . '[locations][0][rawGeoJSON][label]'] = 'New label';

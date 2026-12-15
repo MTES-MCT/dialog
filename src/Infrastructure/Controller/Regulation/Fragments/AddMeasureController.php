@@ -202,6 +202,8 @@ final class AddMeasureController extends AbstractRegulationController
                     'organizationCityLabel' => $organization->getEstablishment()
                         ? \sprintf('%s (%s)', $organization->getEstablishment()->getCity(), $organization->getEstablishment()->getZipCode())
                         : null,
+                    // Contour du territoire de l'organisation, affiché sur les cartes de dessin.
+                    'organizationPerimeter' => $organization->getGeometry(),
                 ],
             ),
             status: ($form->isSubmitted() && !$form->isValid()) || $commandFailed
