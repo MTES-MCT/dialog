@@ -71,6 +71,14 @@ final class MapController
             $request->query->set($form->getName(), $submittedParams);
         }
 
+        // Un lien (partage, intégration dans un site tiers) créé avant le filtre « Zones » ne le
+        // mentionne pas : les ZFE y restent affichées, comme elles l'étaient sous forme de tracés.
+        if ($submittedParams !== [] && !\array_key_exists('zonesFilterActive', $submittedParams)) {
+            $submittedParams['displayZfe'] = 'yes';
+            $submittedParams['zonesFilterActive'] = '1';
+            $request->query->set($form->getName(), $submittedParams);
+        }
+
         // Le code d'intégration ne fige pas la date de début par défaut : en mode intégré, une date de
         // début absente signifie « à partir d'aujourd'hui » (une date volontairement vidée est transmise vide).
         // Sans cela, la carte intégrée dans un site tiers resterait bloquée au jour où le code a été copié.

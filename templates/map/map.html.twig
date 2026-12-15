@@ -67,6 +67,21 @@
                                 
                             </fieldset>
 
+                            {# Les zones (ZFE) s'affichent en périmètres, indépendamment des types de restriction cochés #}
+                            <h4 class="fr-h6 fr-my-2w">{{ 'map.filters.title.zones'|trans }}</h4>
+                            {{ form_widget(form.zonesFilterActive) }}
+                            <div class="fr-toggle fr-toggle--label-left">
+                                {{ form_widget(form.displayZfe, {attr: {class: 'fr-toggle__input'}}) }}
+                                <label class="fr-toggle__label map-vehicle-toggle__label" for="{{ form.displayZfe.vars.id }}"
+                                    data-fr-checked-label="{{ 'map.toggle.enabled'|trans }}"
+                                    data-fr-unchecked-label="{{ 'map.toggle.disabled'|trans }}">
+                                    <span class="map-vehicle-toggle__content">
+                                        <span class="map-zone-toggle__icon" aria-hidden="true"></span>
+                                        {{ 'map.filter.zfe'|trans }}
+                                    </span>
+                                </label>
+                            </div>
+
                             <h4 class="fr-h6 fr-my-2w">{{ 'map.filters.title.vehicles'|trans }}</h4>
                             <div class="fr-toggle fr-toggle--label-left">
                                 {{ form_widget(form.displayHeavyGoodsVehicles, {attr: {class: 'fr-toggle__input'}}) }}
@@ -133,6 +148,7 @@
                 mapZoom="5"
                 tilesUrl="{{ tilesUrlTemplate }}"
                 {% if initialBbox %}initialBbox="{{ initialBbox|json_encode }}"{% endif %}
+                zonesUrl="{{ path('app_carto_zones_data') }}"
                 {% if app.user %}draftsUrl="{{ path('app_carto_drafts_data') }}"{% endif %}
                 locationPopupUrl="{{ path('fragment_map_location') }}"
             >

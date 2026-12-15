@@ -75,4 +75,46 @@ final class MapDraftsDataControllerTest extends AbstractWebTestCase
 
         $this->assertNotContains(LocationFixture::UUID_TYPICAL, $locationUuids);
     }
+
+    public function testDraftZfeIsReturnedAsPerimeters(): void
+    {
+        // L'arrêté en brouillon qui porte une mesure « ville entière » et une mesure « zone »
+        // devient une ZFE le temps du test (aucune fixture n'en est une).
+        $client = $this->login(UserFixture::DEPARTMENT_93_USER_EMAIL);
+        $client->getContainer()->get('doctrine.dbal.default_connection')->executeStatement(
+            'UPDATE regulation_order SET subject = :subject WHERE identifier = :identifier',
+            ['subject' => 'zfe', 'identifier' => 'F2024/RAWGEOJSON'],
+        );
+
+        $query = '/carte/drafts.geojson'
+            . '?map_filter_form[measureTypes][]=noEntry'
+            . '&map_filter_form[displayTemporaryRegulations]=yes'
+            . '&map_filter_form[startDate]=2020-06-01'
+            . '&map_filter_form[endDate]=2020-06-30';
+
+        // Filtre « Zones » activé : un périmètre par emprise, sans tracé de rues
+        $client->request('GET', $query . '&map_filter_form[displayZfe]=yes');
+        $this->assertResponseStatusCodeSame(200);
+        $features = [];
+        foreach (json_decode($client->getResponse()->getContent(), true)['features'] as $feature) {
+            $features[$feature['properties']['location_uuid']][] = $feature;
+        }
+
+        foreach ([LocationFixture::UUID_WHOLE_CITY, LocationFixture::UUID_ZONE] as $locationUuid) {
+            $this->assertCount(1, $features[$locationUuid]);
+            $this->assertSame('zfe', $features[$locationUuid][0]['properties']['zone']);
+            $this->assertSame('Polygon', $features[$locationUuid][0]['geometry']['type']);
+            // Sans type de mesure, le périmètre n'est dessiné par aucune couche de tracés
+            $this->assertArrayNotHasKey('measure_type', $features[$locationUuid][0]['properties']);
+        }
+
+        // Filtre « Zones » désactivé : ni périmètres, ni rues
+        $client->request('GET', $query);
+        $locationUuids = array_map(
+            fn (array $feature) => $feature['properties']['location_uuid'],
+            json_decode($client->getResponse()->getContent(), true)['features'],
+        );
+        $this->assertNotContains(LocationFixture::UUID_WHOLE_CITY, $locationUuids);
+        $this->assertNotContains(LocationFixture::UUID_ZONE, $locationUuids);
+    }
 }

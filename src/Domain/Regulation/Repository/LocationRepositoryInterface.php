@@ -32,6 +32,23 @@ interface LocationRepositoryInterface
         bool $includeHeavyGoodsVehicles = true,
     ): string;
 
+    /**
+     * Périmètres des zones à faibles émissions (ZFE) à afficher sur la carte, en GeoJSON : le
+     * polygone dessiné pour une zone, une enveloppe des rues concernées pour une ville entière.
+     * Leurs rues ne sont pas renvoyées par les méthodes de tracés ({@see findAllForMapAsGeoJSON()},
+     * {@see findRestrictionsAsMVT()}), pour ne pas masquer les autres restrictions.
+     *
+     * @param string[] $organizationUuids même rôle que dans {@see findAllForMapAsGeoJSON()}
+     */
+    public function findZfeZonesForMapAsGeoJSON(
+        bool $includePermanentRegulations = false,
+        bool $includeTemporaryRegulations = false,
+        ?\DateTimeInterface $startDate = null,
+        ?\DateTimeInterface $endDate = null,
+        RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
+        array $organizationUuids = [],
+    ): string;
+
     public function findGeometriesForRegulationOrderRecord(string $uuid): array;
 
     /**
