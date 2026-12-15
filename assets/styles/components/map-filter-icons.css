@@ -83,3 +83,16 @@
     align-items: center;
     gap: 0.5rem;
 }
+
+/* Filtre « Zones » : pastille évoquant une ZFE sur la carte, contour du même rouge que son
+   périmètre et fond rosé (issue #2191 ; couleurs dans variables.css, rendu de la carte dans
+   assets/maps/zone_layers.js). */
+.map-zone-toggle__icon {
+    flex: none;
+    box-sizing: border-box;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 3px solid var(--x-zfe-zone);
+    border-radius: 50%;
+    background-color: var(--x-zfe-zone-background);
+}
