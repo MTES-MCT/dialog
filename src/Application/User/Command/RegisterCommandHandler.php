@@ -24,7 +24,6 @@ use App\Domain\User\Repository\OrganizationUserRepositoryInterface;
 use App\Domain\User\Repository\PasswordUserRepositoryInterface;
 use App\Domain\User\Repository\UserRepositoryInterface;
 use App\Domain\User\User;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class RegisterCommandHandler
 {
@@ -39,7 +38,6 @@ final class RegisterCommandHandler
         private CommandBusInterface $commandBus,
         private TerritoryContactRepositoryInterface $territoryContactRepository,
         private MailerInterface $mailer,
-        private TranslatorInterface $translator,
         private string $emailSupport,
     ) {
     }
@@ -103,12 +101,13 @@ final class RegisterCommandHandler
             $this->mailer->send(new Mail(
                 from: $command->email,
                 address: $this->emailSupport,
-                subject: $this->translator->trans('registration.email.new_user_for_registration_notification.subject', ['%email%' => $command->email]),
+                subject: 'registration.email.new_user_for_registration_notification.subject',
                 template: 'email/user/new_user_for_registration_notification.html.twig',
                 payload: [
                     'fullName' => $command->fullName,
                     'contactEmail' => $command->email,
                 ],
+                subjectParams: ['%email%' => $command->email],
             ));
         } catch (\Exception $e) {
             throw new EmailSendingException('Failed to send feedback by email : ' . $e->getMessage());
