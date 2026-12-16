@@ -11,6 +11,7 @@ use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixtur
 use App\Infrastructure\Persistence\Doctrine\Fixtures\StorageAreaFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class AddMeasureControllerTest extends AbstractWebTestCase
 {
@@ -905,7 +906,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $crawler->filter('#measure_form_locations_0_namedStreet_roadName_error')->text());
     }
 
-    private function provideTestAddNumberedRoad(): array
+    public static function provideTestAddNumberedRoad(): array
     {
         return [
             'departmentalRoad' => [
@@ -943,9 +944,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideTestAddNumberedRoad
-     */
+    #[DataProvider('provideTestAddNumberedRoad')]
     public function testAddNumberedRoad(array $locationForm, string $expectedText): void
     {
         $client = $this->login();

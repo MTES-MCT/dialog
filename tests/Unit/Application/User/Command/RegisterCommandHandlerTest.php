@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Application\User\Command;
 
 use App\Application\CommandBusInterface;
 use App\Application\DateUtilsInterface;
+use App\Application\Exception\EmailSendingException;
 use App\Application\IdFactoryInterface;
+use App\Application\MailerInterface;
 use App\Application\Organization\Command\GetOrCreateOrganizationBySiretCommand;
 use App\Application\Organization\View\GetOrCreateOrganizationView;
 use App\Application\PasswordHasherInterface;
@@ -14,6 +16,7 @@ use App\Application\StringUtilsInterface;
 use App\Application\User\Command\RegisterCommand;
 use App\Application\User\Command\RegisterCommandHandler;
 use App\Domain\Anct\Repository\TerritoryContactRepositoryInterface;
+use App\Domain\Mail;
 use App\Domain\User\Enum\UserAccountStatusEnum;
 use App\Domain\User\Enum\UserRolesEnum;
 use App\Domain\User\Exception\OrganizationNotFoundException;
@@ -25,6 +28,7 @@ use App\Domain\User\Repository\OrganizationUserRepositoryInterface;
 use App\Domain\User\Repository\PasswordUserRepositoryInterface;
 use App\Domain\User\Repository\UserRepositoryInterface;
 use App\Domain\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +43,7 @@ final class RegisterCommandHandlerTest extends TestCase
     private MockObject $stringUtils;
     private MockObject $commandBus;
     private MockObject $territoryContactRepository;
+    private MockObject $mailer;
     private RegisterCommandHandler $handler;
     private RegisterCommand $command;
 
@@ -53,6 +58,7 @@ final class RegisterCommandHandlerTest extends TestCase
         $this->stringUtils = $this->createMock(StringUtilsInterface::class);
         $this->commandBus = $this->createMock(CommandBusInterface::class);
         $this->territoryContactRepository = $this->createMock(TerritoryContactRepositoryInterface::class);
+        $this->mailer = $this->createMock(MailerInterface::class);
 
         $this->handler = new RegisterCommandHandler(
             $this->idFactory,
@@ -64,6 +70,8 @@ final class RegisterCommandHandlerTest extends TestCase
             $this->passwordHasher,
             $this->commandBus,
             $this->territoryContactRepository,
+            $this->mailer,
+            'support@dialog.beta.gouv.fr',
         );
 
         $this->command = new RegisterCommand();
@@ -103,6 +111,21 @@ final class RegisterCommandHandlerTest extends TestCase
             ->method('isWhitelisted')
             ->with('82050375300015', 'mathieu@fairness.coop')
             ->willReturn(false);
+
+        $this->mailer
+            ->expects(self::once())
+            ->method('send')
+            ->with($this->equalTo(new Mail(
+                from: ' mathieu@fairness.coop ',
+                address: 'support@dialog.beta.gouv.fr',
+                subject: 'registration.email.new_user_for_registration_notification.subject',
+                template: 'email/user/new_user_for_registration_notification.html.twig',
+                payload: [
+                    'fullName' => 'Mathieu MARCHOIS',
+                    'contactEmail' => ' mathieu@fairness.coop ',
+                ],
+                subjectParams: ['%email%' => ' mathieu@fairness.coop '],
+            )));
 
         $this->idFactory
             ->expects(self::exactly(3))
@@ -179,6 +202,10 @@ final class RegisterCommandHandlerTest extends TestCase
             ->with('82050375300015', 'mathieu@fairness.coop')
             ->willReturn(true);
 
+        $this->mailer
+            ->expects(self::never())
+            ->method('send');
+
         $this->idFactory
             ->expects(self::exactly(3))
             ->method('make')
@@ -210,9 +237,7 @@ final class RegisterCommandHandlerTest extends TestCase
         ($this->handler)($this->command);
     }
 
-    /**
-     * @dataProvider provideOwnership
-     */
+    #[DataProvider('provideOwnership')]
     public function testRegisterOwnership(bool $isWhitelisted, bool $hasOrganizationUsers, int $ownersCount, bool $expectedIsOwner): void
     {
         $organization = $this->createMock(Organization::class);
@@ -277,6 +302,39 @@ final class RegisterCommandHandlerTest extends TestCase
         yield 'pending, new organization' => [false, false, 0, false];
     }
 
+    public function testRegisterPendingWithEmailSendingFailure(): void
+    {
+        $this->expectException(EmailSendingException::class);
+
+        $organization = $this->createMock(Organization::class);
+
+        $this->userRepository
+            ->expects(self::once())
+            ->method('findOneByEmail')
+            ->willReturn(null);
+
+        $this->commandBus
+            ->expects(self::once())
+            ->method('handle')
+            ->willReturn(new GetOrCreateOrganizationView($organization, true));
+
+        $this->territoryContactRepository
+            ->expects(self::once())
+            ->method('isWhitelisted')
+            ->willReturn(false);
+
+        $this->mailer
+            ->expects(self::once())
+            ->method('send')
+            ->willThrowException(new \RuntimeException('SMTP down'));
+
+        $this->userRepository
+            ->expects(self::never())
+            ->method('add');
+
+        ($this->handler)($this->command);
+    }
+
     public function testRegisterWithBadSiret(): void
     {
         $this->expectException(OrganizationNotFoundException::class);
@@ -299,6 +357,10 @@ final class RegisterCommandHandlerTest extends TestCase
         $this->organizationUserRepository
             ->expects(self::never())
             ->method('add');
+
+        $this->mailer
+            ->expects(self::never())
+            ->method('send');
 
         $this->passwordUserRepository
             ->expects(self::never())

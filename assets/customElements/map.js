@@ -4,6 +4,7 @@ import { getAttributeOrError } from './util';
 import { mapStyles } from 'carte-facile';
 import { MEASURE_TYPE_STYLES, buildMeasureLineLayers } from '../maps/measure_type_styles';
 import { addDirectionChevronsLayer } from '../maps/direction_chevrons';
+import { addZoneLayers, buildZonesUrl } from '../maps/zone_layers';
 
 /**
  * The `source-layer` name used inside the MVT tiles produced by the backend
@@ -18,6 +19,10 @@ const DRAFTS_CLICK_ZONE_LAYER_ID = 'drafts-layer-click-zone';
 const PUBLISHED_CLICK_ZONE_LAYER_ID = 'locations-layer-click-zone';
 /** Opacity applied to draft traces so they read as "not yet published". */
 const DRAFTS_OPACITY = 0.5;
+/** Source MapLibre des périmètres de zones (ZFE) des arrêtés publiés (GeoJSON). */
+const ZONES_SOURCE_ID = 'zones-source';
+const ZONES_LAYER_PREFIX = 'zones-layer';
+const DRAFT_ZONES_LAYER_PREFIX = 'drafts-zones-layer';
 
 class MapLibreMap {
     /** @type {string} */
@@ -46,6 +51,13 @@ class MapLibreMap {
     #draftsBaseUrl;
 
     /**
+     * URL du point d'accès GeoJSON des périmètres de zones (ZFE) publiées, ou null quand la
+     * carte n'affiche pas les zones.
+     * @type {string | null}
+     */
+    #zonesBaseUrl;
+
+    /**
      * @param {MapElement} mapElement
      * @param {HTMLElement} root
      * @param {string} height
@@ -55,6 +67,7 @@ class MapLibreMap {
      * @param {string} locationPopupUrl
      * @param {[[number, number], [number, number]] | null} initialBbox
      * @param {string | null} draftsBaseUrl
+     * @param {string | null} zonesBaseUrl
      */
     constructor(
         mapElement,
@@ -66,10 +79,12 @@ class MapLibreMap {
         locationPopupUrl,
         initialBbox,
         draftsBaseUrl,
+        zonesBaseUrl,
     ) {
         this.#locationPopupUrl = locationPopupUrl;
         this.#mapElement = mapElement;
         this.#draftsBaseUrl = draftsBaseUrl;
+        this.#zonesBaseUrl = zonesBaseUrl;
 
         // Create a container for the map
         const mapContainer = document.createElement('div');
@@ -142,6 +157,11 @@ class MapLibreMap {
                 /** @type {(() => void) | null} */
                 let syncStatusFilters = null;
 
+                // Affecté plus bas quand la carte affiche les zones (ZFE) : applique le filtre
+                // « Zones » (visibilité + chargement des périmètres) à chaque changement de filtres.
+                /** @type {(() => void) | null} */
+                let syncZones = null;
+
                 map.addSource('locations-source', {
                     type: 'vector',
                     tiles: [this.#mapElement.getTilesUrl()],
@@ -160,6 +180,9 @@ class MapLibreMap {
                     }
                     if (syncStatusFilters) {
                         syncStatusFilters();
+                    }
+                    if (syncZones) {
+                        syncZones();
                     }
                 });
 
@@ -249,6 +272,85 @@ class MapLibreMap {
                     map.getCanvas().style.cursor = '';
                 });
 
+                /**
+                 * @param {string[]} ids
+                 * @param {boolean} visible
+                 */
+                const setLayersVisible = (ids, visible) => {
+                    for (const id of ids) {
+                        map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+                    }
+                };
+
+                /**
+                 * Ouvre la fenêtre d'information d'une zone au clic à l'intérieur de son périmètre,
+                 * sauf si un tracé de restriction se trouve sous le pointeur : sa fenêtre l'emporte.
+                 * @param {string} fillLayerId
+                 */
+                const bindZonePopup = (fillLayerId) => {
+                    map.on('click', fillLayerId, (event) => {
+                        const traceLayerIds = [PUBLISHED_CLICK_ZONE_LAYER_ID, DRAFTS_CLICK_ZONE_LAYER_ID].filter((id) => map.getLayer(id));
+                        if (map.queryRenderedFeatures(event.point, { layers: traceLayerIds }).length > 0) {
+                            return;
+                        }
+                        const feature = event.features?.[0];
+                        if (!feature) {
+                            return;
+                        }
+                        this.#openLocationPopup(event.lngLat.toArray(), feature.properties.location_uuid);
+                    });
+                    map.on('mouseenter', fillLayerId, () => {
+                        map.getCanvas().style.cursor = 'pointer';
+                    });
+                    map.on('mouseleave', fillLayerId, () => {
+                        map.getCanvas().style.cursor = '';
+                    });
+                };
+
+                // Zones (ZFE) des arrêtés publiés : leurs périmètres viennent d'un point d'accès GeoJSON
+                // dédié et sont dessinés sous tous les tracés, qui restent ainsi lisibles (#2191).
+                if (this.#zonesBaseUrl) {
+                    map.addSource(ZONES_SOURCE_ID, {
+                        type: 'geojson',
+                        data: { type: 'FeatureCollection', features: [] },
+                    });
+
+                    const { fillLayerId, outlineLayerId } = addZoneLayers(map, {
+                        sourceId: ZONES_SOURCE_ID,
+                        layerIdPrefix: ZONES_LAYER_PREFIX,
+                        beforeId: PUBLISHED_CLICK_ZONE_LAYER_ID,
+                    });
+                    bindZonePopup(fillLayerId);
+
+                    // La case « Zones > ZFE » est lue dans l'URL des tuiles, déjà sérialisée à partir
+                    // du formulaire de filtres. Les périmètres ne sont rechargés que si leur URL
+                    // change : cocher un type de restriction ne les concerne pas.
+                    /** @type {string | null} */
+                    let loadedZonesUrl = null;
+
+                    syncZones = () => {
+                        const tilesUrl = this.#mapElement.getTilesUrl();
+                        const queryIndex = tilesUrl.indexOf('?');
+                        if (queryIndex === -1) {
+                            // Gabarit d'URL nu (formulaire pas encore sérialisé) : rien à charger.
+                            return;
+                        }
+
+                        const zonesUrl = buildZonesUrl(/** @type {string} */ (this.#zonesBaseUrl), tilesUrl.slice(queryIndex + 1), {
+                            hasStatusFilter: this.#draftsBaseUrl !== null,
+                        });
+
+                        setLayersVisible([fillLayerId, outlineLayerId], zonesUrl !== null);
+
+                        if (zonesUrl !== null && zonesUrl !== loadedZonesUrl) {
+                            loadedZonesUrl = zonesUrl;
+                            this.#fetchGeoJson(zonesUrl, ZONES_SOURCE_ID);
+                        }
+                    };
+
+                    syncZones();
+                }
+
                 // "Statut des arrêtés" overlay (logged-in users only): the user's own organization
                 // drafts, served by a separate authenticated GeoJSON endpoint and drawn with the same
                 // per-measure-type styles at reduced opacity. The published path above is untouched.
@@ -256,6 +358,14 @@ class MapLibreMap {
                     map.addSource(DRAFTS_SOURCE_ID, {
                         type: 'geojson',
                         data: { type: 'FeatureCollection', features: [] },
+                    });
+
+                    // Les ZFE en brouillon arrivent dans la même source, sous forme de périmètres
+                    const draftZoneLayers = addZoneLayers(map, {
+                        sourceId: DRAFTS_SOURCE_ID,
+                        layerIdPrefix: DRAFT_ZONES_LAYER_PREFIX,
+                        opacity: DRAFTS_OPACITY,
+                        beforeId: PUBLISHED_CLICK_ZONE_LAYER_ID,
                     });
 
                     const draftLayerIds = [];
@@ -309,8 +419,16 @@ class MapLibreMap {
                         map.getCanvas().style.cursor = '';
                     });
 
+                    // Après la couche de clic des tracés de brouillons, que son garde-fou consulte
+                    bindZonePopup(draftZoneLayers.fillLayerId);
+
                     const publishedLayerIds = [...measureLayerIds, PUBLISHED_CLICK_ZONE_LAYER_ID];
-                    const draftAllLayerIds = [...draftLayerIds, DRAFTS_CLICK_ZONE_LAYER_ID];
+                    const draftAllLayerIds = [
+                        ...draftLayerIds,
+                        DRAFTS_CLICK_ZONE_LAYER_ID,
+                        draftZoneLayers.fillLayerId,
+                        draftZoneLayers.outlineLayerId,
+                    ];
 
                     if (publishedChevronsLayerId) {
                         publishedLayerIds.push(publishedChevronsLayerId);
@@ -319,16 +437,6 @@ class MapLibreMap {
                     if (draftChevronsLayerId) {
                         draftAllLayerIds.push(draftChevronsLayerId);
                     }
-
-                    /**
-                     * @param {string[]} ids
-                     * @param {boolean} visible
-                     */
-                    const setLayersVisible = (ids, visible) => {
-                        for (const id of ids) {
-                            map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
-                        }
-                    };
 
                     // Read the two "Statut des arrêtés" checkboxes from the (already form-serialized)
                     // tiles URL query string, toggle published visibility client-side, and (re)fetch
@@ -350,7 +458,7 @@ class MapLibreMap {
                         setLayersVisible(draftAllLayerIds, displayDrafts);
 
                         if (displayDrafts) {
-                            this.#fetchDrafts(`${this.#draftsBaseUrl}?${queryString}`);
+                            this.#fetchGeoJson(`${this.#draftsBaseUrl}?${queryString}`, DRAFTS_SOURCE_ID);
                         }
                     };
 
@@ -376,12 +484,13 @@ class MapLibreMap {
     }
 
     /**
-     * Fetch the organization's draft regulations from the authenticated GeoJSON endpoint and
-     * feed them to the `drafts-source`. The loader is shown during the request and hidden again
+     * Fetch a GeoJSON overlay (the organization's draft regulations, or the zone perimeters) and
+     * feed it to the given source. The loader is shown during the request and hidden again
      * once it settles (mirroring the published-tiles loader behaviour).
      * @param {string} url
+     * @param {string} sourceId
      */
-    #fetchDrafts(url) {
+    #fetchGeoJson(url, sourceId) {
         this.#loader.hidden = false;
 
         fetch(url, { headers: { 'Accept': 'application/json' } })
@@ -390,13 +499,13 @@ class MapLibreMap {
                 if (!data) {
                     return;
                 }
-                const source = /** @type {maplibregl.GeoJSONSource} */ (this.#map.getSource(DRAFTS_SOURCE_ID));
+                const source = /** @type {maplibregl.GeoJSONSource} */ (this.#map.getSource(sourceId));
                 if (source && typeof source.setData === 'function') {
                     source.setData(data);
                 }
             })
             .catch(() => {
-                // Network/server error: keep whatever draft data is currently displayed.
+                // Network/server error: keep whatever data is currently displayed.
             })
             .finally(() => {
                 this.#loader.hidden = this.#map.isSourceLoaded('locations-source');
@@ -476,6 +585,9 @@ export class MapElement extends HTMLElement {
         // endpoint serving the organization's own drafts. Absent → the draft overlay is disabled.
         const draftsBaseUrl = this.getAttribute('draftsUrl');
 
+        // URL du point d'accès des périmètres de zones (ZFE). Absent → la carte n'affiche pas les zones.
+        const zonesBaseUrl = this.getAttribute('zonesUrl');
+
         const map = new MapLibreMap(
             this,
             this,
@@ -486,6 +598,7 @@ export class MapElement extends HTMLElement {
             locationPopupUrl,
             initialBbox,
             draftsBaseUrl,
+            zonesBaseUrl,
         );
 
         map.onReady((mapInstance) => {

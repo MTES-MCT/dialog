@@ -274,6 +274,14 @@
                 <source>two_factor_auth_code.ignore</source>
                 <target>Si vous n'êtes pas à l'origine de cette connexion, ignorez cet e-mail et modifiez votre mot de passe.</target>
             </trans-unit>
+            <trans-unit id="registration.email.new_user_for_registration_notification">
+                <source>registration.email.new_user_for_registration_notification</source>
+                <target>Un nouvel utilisateur a été créé et nécessite votre validation.</target>
+            </trans-unit>
+            <trans-unit id="registration.email.new_user_for_registration_notification.subject">
+                <source>registration.email.new_user_for_registration_notification.subject</source>
+                <target>Nouvel utilisateur à valider : %email%</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>
