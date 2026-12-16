@@ -2,7 +2,11 @@ import { Controller } from '@hotwired/stimulus';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { mapStyles } from 'carte-facile';
-import { addHouseNumbersLayer, addMeasureLineLayer } from '../maps/layers';
+import {
+  addHouseNumbersLayer,
+  addMeasureLineLayer,
+  addPerimeterOutlineLayer,
+} from '../maps/layers';
 import { extractSingleGeometry } from '../maps/geojson';
 import { DirectionMarkers } from '../maps/direction';
 import { buildMeasurePointPaint } from '../maps/measure_type_styles';
@@ -13,6 +17,8 @@ const LINE_LAYER = 'draw-line-layer';
 const FILL_LAYER = 'draw-fill-layer';
 const POINTS_SOURCE = 'draw-points-source';
 const POINTS_LAYER = 'draw-points-layer';
+const PERIMETER_SOURCE = 'organization-perimeter-source';
+const PERIMETER_LAYER = 'organization-perimeter-layer';
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
 // Style du tracé en cours d'édition : bleu (au lieu du noir), avec un
@@ -610,6 +616,8 @@ export default class extends Controller {
       this.#map.on('load', () => {
         this.#map.addControl(new maplibregl.NavigationControl(), 'bottom-left');
         addHouseNumbersLayer(this.#map);
+        // Avant les couches de tracé, pour que le tracé reste au-dessus du contour
+        this.#addOrganizationPerimeter();
         this.#setupLineLayer();
         this.#map.on('click', (e) => this.#handleMapClick(e));
         this.#loadFromField();
@@ -625,6 +633,32 @@ export default class extends Controller {
     } catch (error) {
       console.error('Failed to initialize draw-line map:', error);
     }
+  }
+
+  // Contour du territoire de l'organisation (ticket #2213) : il montre jusqu'où un tracé
+  // sera accepté. Le GeoJSON est posé une seule fois sur la racine du formulaire de
+  // mesure, et non sur chaque carte. Absent ou illisible : la carte s'affiche sans contour.
+  #addOrganizationPerimeter() {
+    const raw = this.element.closest('[data-organization-perimeter]')?.dataset
+      .organizationPerimeter;
+
+    if (!raw) {
+      return;
+    }
+
+    let perimeter;
+
+    try {
+      perimeter = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    addPerimeterOutlineLayer(this.#map, {
+      sourceId: PERIMETER_SOURCE,
+      layerId: PERIMETER_LAYER,
+      data: perimeter,
+    });
   }
 
   #setupLineLayer() {

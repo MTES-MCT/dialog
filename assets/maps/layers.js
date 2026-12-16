@@ -106,6 +106,44 @@ export function addMeasureLineLayer(map, { sourceId, layerId, measureType, data,
     }
 }
 
+// Contour d'un territoire : trait fin en pointillés gris foncé, pour ne pas être
+// confondu avec un tracé de restriction (trait épais et coloré)
+const PERIMETER_OUTLINE_COLOR = '#3A3A3A';
+const PERIMETER_OUTLINE_WIDTH = 2;
+const PERIMETER_OUTLINE_DASHARRAY = [3, 2];
+
+/**
+ * Ajoute le contour d'un territoire (périmètre d'une organisation, limite administrative).
+ * Seul le contour est dessiné, sans remplissage : l'intérieur reste lisible et ne se
+ * confond pas avec le périmètre d'une zone en cours de tracé.
+ *
+ * @param {import('maplibre-gl').Map} map
+ * @param {Object} options
+ * @param {string} options.sourceId
+ * @param {string} options.layerId
+ * @param {import('geojson').GeoJSON} options.data - Polygone ou multi-polygone du territoire.
+ */
+export function addPerimeterOutlineLayer(map, { sourceId, layerId, data }) {
+    map.addSource(sourceId, {
+        type: 'geojson',
+        data: toFeatureCollection(data),
+    });
+
+    map.addLayer({
+        id: layerId,
+        type: 'line',
+        source: sourceId,
+        layout: {
+            'line-join': 'round',
+        },
+        paint: {
+            'line-color': PERIMETER_OUTLINE_COLOR,
+            'line-width': PERIMETER_OUTLINE_WIDTH,
+            'line-dasharray': PERIMETER_OUTLINE_DASHARRAY,
+        },
+    });
+}
+
 /**
  * Adds an informative layer displaying reference points (PR) along a numbered
  * road. Each feature is a `Point` whose `label` property holds the PR number

@@ -1069,6 +1069,23 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $this->assertSame('false', $drawMap->attr('data-draw-line-map-persisted-value'));
     }
 
+    public function testOrganizationPerimeterForDrawMaps(): void
+    {
+        $client = $this->login();
+
+        // Organisation dotée d'un contour administratif : il est fourni aux cartes de dessin
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_RAWGEOJSON . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+        $perimeter = json_decode($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'), true);
+        $this->assertSame('Polygon', $perimeter['type']);
+        $this->assertNotEmpty($perimeter['coordinates']);
+
+        // Organisation sans contour (DiaLog) : aucun contour à afficher
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_WINTER_MAINTENANCE . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertNull($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'));
+    }
+
     public function testAddRawGeoJSONAsAdmin(): void
     {
         $client = $this->login(UserFixture::DEPARTMENT_93_ADMIN_EMAIL);
