@@ -12,6 +12,7 @@ use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixtur
 use App\Infrastructure\Persistence\Doctrine\Fixtures\StorageAreaFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class AddMeasureControllerTest extends AbstractWebTestCase
 {
@@ -992,7 +993,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $crawler->filter('#measure_form_locations_0_namedStreet_roadName_error')->text());
     }
 
-    private function provideTestAddNumberedRoad(): array
+    public static function provideTestAddNumberedRoad(): array
     {
         return [
             'departmentalRoad' => [
@@ -1030,9 +1031,7 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideTestAddNumberedRoad
-     */
+    #[DataProvider('provideTestAddNumberedRoad')]
     public function testAddNumberedRoad(array $locationForm, string $expectedText): void
     {
         $client = $this->login();
@@ -1155,6 +1154,23 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
         $bbox = json_decode($drawMap->attr('data-draw-line-map-org-bbox-json-value'), true);
         $this->assertCount(4, $bbox);
         $this->assertSame('false', $drawMap->attr('data-draw-line-map-persisted-value'));
+    }
+
+    public function testOrganizationPerimeterForDrawMaps(): void
+    {
+        $client = $this->login();
+
+        // Organisation dotée d'un contour administratif : il est fourni aux cartes de dessin
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_RAWGEOJSON . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+        $perimeter = json_decode($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'), true);
+        $this->assertSame('Polygon', $perimeter['type']);
+        $this->assertNotEmpty($perimeter['coordinates']);
+
+        // Organisation sans contour (DiaLog) : aucun contour à afficher
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_WINTER_MAINTENANCE . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertNull($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'));
     }
 
     public function testAddRawGeoJSONAsAdmin(): void

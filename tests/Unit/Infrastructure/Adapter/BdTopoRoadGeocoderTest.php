@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Doctrine\DBAL\Exception\DriverException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class BdTopoRoadGeocoderTest extends TestCase
@@ -55,7 +56,7 @@ final class BdTopoRoadGeocoderTest extends TestCase
         };
     }
 
-    private function provideUnavailableErrorData(): array
+    public static function provideUnavailableErrorData(): array
     {
         return [
             'connection refused' => [new ConnectionException(self::driverException('08006'), null), true],
@@ -65,9 +66,7 @@ final class BdTopoRoadGeocoderTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider provideUnavailableErrorData
-     */
+    #[DataProvider('provideUnavailableErrorData')]
     public function testComputeRoadLineDistinguishesOutageFromQueryError(\Exception $error, bool $isUnavailable): void
     {
         $this->conn

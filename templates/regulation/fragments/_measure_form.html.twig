@@ -1465,8 +1465,10 @@
 
 <turbo-frame id="{{ frame }}">
     {# Ville de l'établissement de l'organisation : repli de centrage des cartes de dessin
-       quand l'étendue administrative de l'organisation n'est pas disponible. #}
-    <div class="app-card app-card--raised app-card--with-full-background fr-mt-3w" data-testid="measure" data-organization-city-label="{{ organizationCityLabel|default('') }}">
+       quand l'étendue administrative de l'organisation n'est pas disponible.
+       Contour du territoire de l'organisation (GeoJSON) : affiché en filigrane sur les cartes
+       de dessin, posé une seule fois ici plutôt que sur chaque carte. #}
+    <div class="app-card app-card--raised app-card--with-full-background fr-mt-3w" data-testid="measure" data-organization-city-label="{{ organizationCityLabel|default('') }}"{% if organizationPerimeter|default %} data-organization-perimeter="{{ organizationPerimeter }}"{% endif %}>
         <div class="app-card__header">
             <h3 class="app-card__title fr-h4 fr-mb-0">
                 {{ 'regulation.measure.card.title'|trans }}

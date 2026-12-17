@@ -9,6 +9,7 @@ use App\Domain\Condition\VehicleSet;
 use App\Domain\Regulation\Enum\VehicleTypeEnum;
 use App\Domain\Regulation\Measure;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Twig\Environment;
 
 class VehicleSetTemplateTest extends KernelTestCase
 {
@@ -17,8 +18,8 @@ class VehicleSetTemplateTest extends KernelTestCase
     {
         self::bootKernel();
         $container = static::getContainer();
-        /** @var \Twig\Environment */
-        $twig = $container->get(\Twig\Environment::class);
+        /** @var Environment */
+        $twig = $container->get(Environment::class);
 
         $measure = $this->createMock(Measure::class);
 
@@ -47,8 +48,8 @@ class VehicleSetTemplateTest extends KernelTestCase
     public function testRenderZfeExemptions(): void
     {
         self::bootKernel();
-        /** @var \Twig\Environment */
-        $twig = static::getContainer()->get(\Twig\Environment::class);
+        /** @var Environment */
+        $twig = static::getContainer()->get(Environment::class);
 
         $text = $twig->render('regulation/_vehicle_set.html.twig', [
             'vehicleSet' => VehicleSetView::fromEntity(
