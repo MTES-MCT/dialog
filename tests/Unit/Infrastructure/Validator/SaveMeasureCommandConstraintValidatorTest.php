@@ -262,6 +262,29 @@ final class SaveMeasureCommandConstraintValidatorTest extends ConstraintValidato
             ->assertRaised();
     }
 
+    public function testZfeOnlyAcceptsZfeExemptions(): void
+    {
+        $accepted = $this->vehicleSet(false, [VehicleTypeEnum::CRITAIR->value]);
+        $accepted->exemptedTypes = array_column(VehicleTypeEnum::zfeExemptedCases(), 'value');
+        $this->validator->validate(
+            $this->zfeMeasure(MeasureTypeEnum::NO_ENTRY->value, $accepted, RoadTypeEnum::ZONE->value),
+            new SaveMeasureCommandConstraint(),
+        );
+        $this->assertNoViolation();
+
+        // Les dérogations des autres arrêtés (taxis, vélos...) se décrivent dans « Autres »
+        $refused = $this->vehicleSet(false, [VehicleTypeEnum::CRITAIR->value]);
+        $refused->exemptedTypes = [VehicleTypeEnum::MILITARY->value, VehicleTypeEnum::TAXI->value];
+        $this->validator->validate(
+            $this->zfeMeasure(MeasureTypeEnum::NO_ENTRY->value, $refused, RoadTypeEnum::ZONE->value),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->buildViolation('measure.vehicle_set.error.zfe_exempted_types')
+            ->atPath('property.path.vehicleSet.exemptedTypes')
+            ->assertRaised();
+    }
+
     public function testZfeAcceptsEveryVehicleCategory(): void
     {
         $this->validator->validate(

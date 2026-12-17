@@ -103,7 +103,7 @@ final class VehicleSetFormType extends AbstractType
             ->add(
                 'exemptedTypes',
                 ChoiceType::class,
-                options: $this->getExemptedTypesOptions(),
+                options: $this->getExemptedTypesOptions($options['isZfe']),
             )
             ->add(
                 'otherExemptedTypeText',
@@ -116,6 +116,16 @@ final class VehicleSetFormType extends AbstractType
         ;
 
         if ($options['isZfe']) {
+            // Nouvelle mesure (aucune dérogation enregistrée) : les dérogations nationales aux ZFE sont
+            // pré-cochées. Une mesure existante garde ses dérogations, même si elle n'en a aucune.
+            $builder->get('exemptedTypes')
+                ->addModelTransformer(
+                    new CallbackTransformer(
+                        transform: fn ($exemptedTypes) => $exemptedTypes ?? array_column(VehicleTypeEnum::zfeNationalExemptedCases(), 'value'),
+                        reverseTransform: fn ($value) => $value,
+                    ),
+                );
+
             // Le formulaire ZFE ne demande pas de poids : un poids-lourd y est un véhicule de plus de 3,5 tonnes
             $builder->addEventListener(FormEvents::SUBMIT, function (FormEvent $event): void {
                 $command = $event->getData();
@@ -128,9 +138,9 @@ final class VehicleSetFormType extends AbstractType
                 }
             });
         } else {
-            // Les catégories Crit'Air et les catégories de véhicules ZFE sont réservées aux arrêtés ZFE.
-            // Une mesure d'un autre arrêté qui en porte déjà (saisie antérieure, arrêté qui n'est plus
-            // une ZFE) les conserve pour rester modifiable.
+            // Les catégories Crit'Air, les catégories de véhicules et les dérogations ZFE sont réservées
+            // aux arrêtés ZFE. Une mesure d'un autre arrêté qui en porte déjà (saisie antérieure, arrêté
+            // qui n'est plus une ZFE) les conserve pour rester modifiable.
             $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
                 $command = $event->getData();
                 $existingZfeTypes = array_intersect(
@@ -143,6 +153,19 @@ final class VehicleSetFormType extends AbstractType
                         'restrictedTypes',
                         ChoiceType::class,
                         options: $this->getRestrictedTypesOptions(isZfe: false, existingZfeTypes: $existingZfeTypes),
+                    );
+                }
+
+                $existingZfeExemptions = array_intersect(
+                    $command->exemptedTypes ?? [],
+                    array_column(VehicleTypeEnum::zfeOnlyExemptedCases(), 'value'),
+                );
+
+                if ($existingZfeExemptions) {
+                    $event->getForm()->add(
+                        'exemptedTypes',
+                        ChoiceType::class,
+                        options: $this->getExemptedTypesOptions(isZfe: false, existingZfeTypes: $existingZfeExemptions),
                     );
                 }
             });
@@ -222,12 +245,30 @@ final class VehicleSetFormType extends AbstractType
         ];
     }
 
-    private function getExemptedTypesOptions(): array
+    /**
+     * @param string[] $existingZfeTypes dérogations réservées aux ZFE déjà portées par la mesure d'un autre arrêté
+     */
+    private function getExemptedTypesOptions(bool $isZfe, array $existingZfeTypes = []): array
     {
         $choices = [];
 
-        foreach (VehicleTypeEnum::exemptedCases() as $case) {
-            $choices[\sprintf('regulation.vehicle_set.type.%s', $case->value)] = $case->value;
+        foreach ($isZfe ? VehicleTypeEnum::zfeExemptedCases() : VehicleTypeEnum::exemptedCases() as $case) {
+            if (
+                !$isZfe
+                && \in_array($case, VehicleTypeEnum::zfeOnlyExemptedCases(), true)
+                && !\in_array($case->value, $existingZfeTypes, true)
+            ) {
+                continue;
+            }
+
+            $label = \sprintf('regulation.vehicle_set.type.%s', $case->value);
+
+            // En ZFE, certaines dérogations portent le nom que leur donne la réglementation des ZFE
+            if ($isZfe && \in_array($case, [VehicleTypeEnum::EMERGENCY_SERVICES, VehicleTypeEnum::DISABLED_WITH_PERMIT], true)) {
+                $label .= '.zfe';
+            }
+
+            $choices[$label] = $case->value;
         }
 
         return [

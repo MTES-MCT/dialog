@@ -138,7 +138,7 @@ d'une exception) sont ignorées. Une exception incomplète est ignorée silencie
 - `dailyRange.applicableDays` (ApplicableDayEnum): `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
 - `vehicleSet.restrictedTypes` / `vehicleSet.exemptedTypes` (VehicleTypeEnum, sous-ensembles):
   - Restreints possibles: `heavyGoodsVehicle`, `dimensions`, `critair`, `hazardousMaterials`, `passengerCar` (véhicules particuliers), `lightCommercialVehicle` (véhicules utilitaires légers), `bus` (autobus et autocars), `motorcycle` (2, 3, 4 roues à moteur), `other`
-  - Exemptés possibles: `commercial`, `emergencyServices`, `bicycle`, `pedestrians`, `taxi`, `carSharing`, `roadMaintenanceOrConstruction`, `cityLogistics`, `police`, `desserteLocale`, `localResident`, `other`
+  - Exemptés possibles: `commercial`, `emergencyServices`, `bicycle`, `pedestrians`, `taxi`, `carSharing`, `roadMaintenanceOrConstruction`, `cityLogistics`, `police`, `desserteLocale`, `localResident`, `military` (véhicules du ministère de la Défense), `lowEmissionPublicTransport` (transports en commun à faibles émissions), `disabledWithPermit` (titulaires de la carte mobilité inclusion stationnement), `zfePass` (Pass ZFE), `other`
 - `vehicleSet.critairTypes` (CritairEnum): `critair0` (ex. VE), `critair1`, `critair2`, `critair3`, `critair4`, `critair5`
 
 #### Exemple de requête (complet)
@@ -257,7 +257,8 @@ Un arrêté dont le `subject` vaut `zfe` obéit à des contraintes supplémentai
 - le `type` de chaque mesure vaut `noEntry` (circulation interdite) ou `parkingProhibited` (stationnement interdit) ;
 - le `roadType` de chaque localisation vaut `wholeCity` (ville entière) ou `zone` (périmètre tracé) ;
 - chaque mesure précise les catégories Crit'Air concernées : `vehicleSet.allVehicles` vaut `false`, `vehicleSet.restrictedTypes` contient `critair` et `vehicleSet.critairTypes` n'est pas vide ;
-- `vehicleSet.restrictedTypes` peut limiter la mesure à certaines catégories de véhicules : `passengerCar`, `lightCommercialVehicle`, `heavyGoodsVehicle` (avec `heavyweightMaxWeight`, `3.5` pour un poids-lourd), `bus`, `motorcycle`, `other`. Les types `dimensions` et `hazardousMaterials` sont refusés.
+- `vehicleSet.restrictedTypes` peut limiter la mesure à certaines catégories de véhicules : `passengerCar`, `lightCommercialVehicle`, `heavyGoodsVehicle` (avec `heavyweightMaxWeight`, `3.5` pour un poids-lourd), `bus`, `motorcycle`, `other`. Les types `dimensions` et `hazardousMaterials` sont refusés ;
+- `vehicleSet.exemptedTypes` n'admet que les dérogations propres aux ZFE : `military`, `emergencyServices` (véhicules d'intérêt général), `lowEmissionPublicTransport`, `disabledWithPermit`, `zfePass` et `other` (avec `otherExemptedTypeText`).
 
 Une mesure ZFE s'applique aux véhicules qui ont l'une des catégories Crit'Air indiquées **et**, si des catégories de véhicules sont précisées, appartiennent à l'une d'elles. L'export DATEX II l'exprime par un `ConditionSet` en `and` regroupant les deux listes.
 
