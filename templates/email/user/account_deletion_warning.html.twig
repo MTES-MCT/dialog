@@ -1,0 +1,26 @@
+{% extends 'email/base.html.twig' %}
+{% trans_default_domain 'emails' %}
+
+{% block body %}
+    <h1>{{ 'account_deletion_warning.subject'|trans }}</h1>
+    <p>{{ 'common.hello'|trans({'%fullName%': fullName }) }}</p>
+    <p>{{ 'account_deletion_warning.inactivity'|trans }}</p>
+    <p>{{ 'account_deletion_warning.deletion'|trans({'%date%': deletionDate|date('d/m/Y')}) }}</p>
+    <p>{{ 'account_deletion_warning.keep'|trans }}</p>
+    <p>
+        <a href="{{ baseUrl ~ path('app_keep_account', { token }) }}">
+            {{ 'account_deletion_warning.keep.link'|trans }}
+        </a>
+    </p>
+    <p>
+        {{ 'account_deletion_warning.login'|trans }}
+        <a href="{{ baseUrl ~ path('app_login') }}">{{ 'account_deletion_warning.login.link'|trans }}</a>
+    </p>
+    <p>{{ 'account_deletion_warning.no_action'|trans }}</p>
+    <p>
+        {{ 'account_deletion_warning.privacy'|trans }}
+        <a href="{{ baseUrl ~ path('app_privacy') }}">{{ 'account_deletion_warning.privacy.link'|trans }}</a>
+    </p>
+    <p>{{ 'inactivity.email.closing'|trans }}</p>
+    <p>{{ 'inactivity.email.signature'|trans }}</p>
+{% endblock %}

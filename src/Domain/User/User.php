@@ -14,6 +14,9 @@ class User
     private \DateTimeInterface $registrationDate;
     private ?\DateTimeInterface $lastActiveAt = null;
     private ?\DateTimeInterface $inactivityEmailSentAt = null;
+    private ?\DateTimeInterface $lastLoginAt = null;
+    private ?\DateTimeInterface $accountDeletionWarningSentAt = null;
+    private ?\DateTimeInterface $accountRetentionConfirmedAt = null;
     private ?string $emailAuthCode = null;
     private ?\DateTimeInterface $emailAuthCodeExpiresAt = null;
     private ?PasswordUser $passwordUser = null;
@@ -99,6 +102,57 @@ class User
     public function setInactivityEmailSentAt(?\DateTimeInterface $date): self
     {
         $this->inactivityEmailSentAt = $date;
+
+        return $this;
+    }
+
+    public function getLastLoginAt(): ?\DateTimeInterface
+    {
+        return $this->lastLoginAt;
+    }
+
+    public function setLastLoginAt(?\DateTimeInterface $date): self
+    {
+        $this->lastLoginAt = $date;
+
+        return $this;
+    }
+
+    public function getAccountDeletionWarningSentAt(): ?\DateTimeInterface
+    {
+        return $this->accountDeletionWarningSentAt;
+    }
+
+    public function setAccountDeletionWarningSentAt(?\DateTimeInterface $date): self
+    {
+        $this->accountDeletionWarningSentAt = $date;
+
+        return $this;
+    }
+
+    public function getAccountRetentionConfirmedAt(): ?\DateTimeInterface
+    {
+        return $this->accountRetentionConfirmedAt;
+    }
+
+    /**
+     * Une connexion annule toute suppression de compte programmée pour inactivité.
+     */
+    public function markAsLoggedIn(\DateTimeInterface $date): self
+    {
+        $this->lastLoginAt = $date;
+        $this->accountDeletionWarningSentAt = null;
+
+        return $this;
+    }
+
+    /**
+     * L'utilisateur a demandé à conserver son compte suite au mail d'avertissement de suppression.
+     */
+    public function confirmAccountRetention(\DateTimeInterface $date): self
+    {
+        $this->accountRetentionConfirmedAt = $date;
+        $this->accountDeletionWarningSentAt = null;
 
         return $this;
     }

@@ -1,0 +1,81 @@
+name: Inactive Accounts
+
+# Conformément à la politique de confidentialité, avertit les utilisateurs inactifs depuis bientôt 3 ans
+# puis supprime leur compte un mois plus tard sans retour de leur part.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run : affiche les comptes concernés sans envoyer d''email ni supprimer de compte'
+        type: boolean
+        default: true
+  schedule:
+    - cron: '30 7 * * *' # Voir https://crontab.guru/ : tous les jours à 7h30 GMT
+
+permissions:
+   contents: read
+
+jobs:
+  process_inactive_accounts:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v1
+
+      - name: Setup PHP with PECL extension
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: |
+          echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v3
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Scalingo CLI
+        run: curl -O https://cli-dl.scalingo.com/install && bash install
+
+      - name: Install SSH key
+        # Credit: https://stackoverflow.com/a/69234389
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 -D /dev/null ~/.ssh/id_rsa
+          echo "${{ secrets.GH_SCALINGO_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+
+      - name: Add Scalingo as a known host
+        run: |
+          # ssh-keyscan échoue parfois partiellement (connexions droppées par le
+          # frontal SSH de Scalingo) : un known_hosts incomplet fait ensuite
+          # échouer le db-tunnel avec "Host key verification failed" (cf #2000).
+          # On réessaie donc jusqu'à obtenir les deux types de clés attendus.
+          for i in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -H ssh.osc-fr1.scalingo.com > /tmp/scalingo_known_hosts || true
+            if grep -q ssh-ed25519 /tmp/scalingo_known_hosts && grep -q ssh-rsa /tmp/scalingo_known_hosts; then
+              break
+            fi
+            echo "ssh-keyscan incomplet (tentative $i), nouvel essai dans 3s..."
+            sleep 3
+          done
+          if ! grep -q ssh- /tmp/scalingo_known_hosts; then
+            echo "Impossible de récupérer les clés d'hôte de Scalingo"
+            exit 1
+          fi
+          cat /tmp/scalingo_known_hosts >> ~/.ssh/known_hosts
+
+      - name: Init environment variables
+        run: |
+          echo "DATABASE_URL=${{ secrets.INACTIVE_ACCOUNTS_DATABASE_URL }}" >> .env.local
+          echo "MAILER_DSN=${{ secrets.MAILER_DSN }}" >> .env.local
+          # La file Redis de production n'est pas accessible depuis la CI : les emails sont envoyés directement.
+          echo "MESSENGER_ASYNC_DSN=sync://" >> .env.local
+
+      - name: Process inactive accounts
+        run: make ci_process_inactive_accounts BIN_PHP="php" BIN_CONSOLE="php bin/console" BIN_COMPOSER="composer" ARGS="${{ inputs.dry_run && '--dry-run' || '' }}"

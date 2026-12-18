@@ -2741,6 +2741,10 @@
                 <source>register.succeeded.verified</source>
                 <target>Votre compte est maintenant activé. Vous pouvez dès à présent vous connecter avec vos identifiants.</target>
             </trans-unit>
+            <trans-unit id="keep_account.succeeded">
+                <source>keep_account.succeeded</source>
+                <target>Votre demande a bien été prise en compte : votre compte est conservé.</target>
+            </trans-unit>
             <trans-unit id="register.fullName">
                 <source>register.fullName</source>
                 <target>Nom et prénom</target>
