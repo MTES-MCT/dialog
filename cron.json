@@ -10,9 +10,6 @@
         "command": "0 8 * * * php bin/console app:user:send-inactivity-reminders"
       },
       {
-        "command": "30 8 * * * php bin/console app:user:process-inactive-accounts"
-      },
-      {
         "command": "0 3 * * * php bin/console app:regulations:generate-csv-export"
       }
     ]

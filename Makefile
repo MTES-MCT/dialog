@@ -411,6 +411,12 @@ ci_ign_sync_report_statuses: ## Run CI steps for IGN Sync Report Statuses workfl
 	./tools/scalingodbtunnel dialog --host-url --port 10000 & ./tools/wait-for-it.sh 127.0.0.1:10000
 	make console CMD="app:ign:sync-report-statuses"
 
+ci_process_inactive_accounts: ## Run CI steps for Inactive Accounts workflow
+	make composer CMD="install -n --prefer-dist"
+	scalingo login --ssh --ssh-identity ~/.ssh/id_rsa
+	./tools/scalingodbtunnel dialog --host-url --no-docker --port 10000 & ./tools/wait-for-it.sh 127.0.0.1:10000 -t 60
+	make console CMD="app:user:process-inactive-accounts ${ARGS}"
+
 ##
 ## ----------------
 ## Supervision
