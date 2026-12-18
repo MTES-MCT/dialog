@@ -210,6 +210,9 @@ final class UserCrudController extends AbstractCrudController
             DateField::new('lastActiveAt')
                 ->setLabel('Dernière activité')
                 ->setDisabled(true),
+            DateField::new('lastLoginAt')
+                ->setLabel('Dernière connexion')
+                ->setDisabled(true),
             BooleanField::new('isVerified')
                 ->setLabel('Actif'),
             ChoiceField::new('accountStatus')

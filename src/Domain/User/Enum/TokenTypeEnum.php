@@ -8,4 +8,5 @@ enum TokenTypeEnum: string
 {
     case FORGOT_PASSWORD = 'FORGOT_PASSWORD';
     case CONFIRM_ACCOUNT = 'CONFIRM_ACCOUNT';
+    case KEEP_ACCOUNT = 'KEEP_ACCOUNT';
 }

@@ -37,4 +37,29 @@ final class UserTest extends TestCase
         $user->setIsVerified();
         $this->assertTrue($user->isVerified());
     }
+
+    public function testMarkAsLoggedInCancelsDeletionWarning(): void
+    {
+        $date = new \DateTimeImmutable('2026-12-18');
+        $user = (new User('9cebe00d-04d8-48da-89b1-059f6b7bfe44'))
+            ->setAccountDeletionWarningSentAt(new \DateTimeImmutable('2026-12-01'));
+
+        $user->markAsLoggedIn($date);
+
+        $this->assertSame($date, $user->getLastLoginAt());
+        $this->assertNull($user->getAccountDeletionWarningSentAt());
+    }
+
+    public function testConfirmAccountRetentionCancelsDeletionWarning(): void
+    {
+        $date = new \DateTimeImmutable('2026-12-18');
+        $user = (new User('9cebe00d-04d8-48da-89b1-059f6b7bfe44'))
+            ->setAccountDeletionWarningSentAt(new \DateTimeImmutable('2026-12-01'));
+
+        $user->confirmAccountRetention($date);
+
+        $this->assertSame($date, $user->getAccountRetentionConfirmedAt());
+        $this->assertNull($user->getAccountDeletionWarningSentAt());
+        $this->assertNull($user->getLastLoginAt());
+    }
 }
