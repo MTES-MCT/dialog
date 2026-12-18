@@ -71,6 +71,26 @@ final class TokenFixture extends Fixture implements DependentFixtureInterface
             new \DateTime('2023-06-02 10:00:00'),
         );
 
+        $keepAccountToken = new Token(
+            '0d4b8a5e-3c1f-4f0a-9b8e-6a2f1c7d9e31',
+            'keepAccountToken',
+            TokenTypeEnum::KEEP_ACCOUNT->value,
+            $this->getReference('otherOrgUser', User::class),
+            new \DateTime('2023-06-01 09:00:00'),
+            new \DateTime('2023-07-01 09:00:00'),
+        );
+
+        $expiredKeepAccountToken = new Token(
+            '4f6e2b1a-8d3c-4e7f-a5b9-1c2d3e4f5a6b',
+            'expiredKeepAccountToken',
+            TokenTypeEnum::KEEP_ACCOUNT->value,
+            $this->getReference('otherOrgUser', User::class),
+            new \DateTime('2022-12-01 19:00:00'),
+            new \DateTime('2023-01-01 19:00:00'),
+        );
+
+        $manager->persist($keepAccountToken);
+        $manager->persist($expiredKeepAccountToken);
         $manager->persist($forgotPasswordToken);
         $manager->persist($expiredForgotPasswordToken);
         $manager->persist($usedForgotPasswordToken);

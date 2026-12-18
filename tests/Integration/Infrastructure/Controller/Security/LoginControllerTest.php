@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Infrastructure\Controller\Security;
 use App\Domain\User\Repository\UserRepositoryInterface;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 final class LoginControllerTest extends AbstractWebTestCase
@@ -48,8 +49,21 @@ final class LoginControllerTest extends AbstractWebTestCase
     public function testLoginSuccessfully(): void
     {
         $client = static::createClient();
+        $user = static::getContainer()->get(UserRepositoryInterface::class)->findOneByEmail(UserFixture::DEPARTMENT_93_USER_EMAIL);
+        $user->setAccountDeletionWarningSentAt(new \DateTimeImmutable('2023-06-01'));
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
         $this->submitCredentials($client, UserFixture::DEPARTMENT_93_USER_EMAIL);
+
+        // La connexion n'est effective qu'après la double authentification.
+        $this->assertNull(static::getContainer()->get(UserRepositoryInterface::class)->findOneByEmail(UserFixture::DEPARTMENT_93_USER_EMAIL)->getLastLoginAt());
+
         $this->submitTwoFactorCode($client, UserFixture::DEPARTMENT_93_USER_EMAIL);
+
+        // Le kernel étant redémarré entre chaque requête, on récupère le dépôt depuis le nouveau conteneur.
+        $user = static::getContainer()->get(UserRepositoryInterface::class)->findOneByEmail(UserFixture::DEPARTMENT_93_USER_EMAIL);
+        $this->assertEquals(new \DateTimeImmutable('2023-06-09'), $user->getLastLoginAt());
+        $this->assertNull($user->getAccountDeletionWarningSentAt());
 
         // Après la double authentification, l'utilisateur arrive sur le tableau de bord.
         $this->assertResponseRedirects('http://localhost/', 302);

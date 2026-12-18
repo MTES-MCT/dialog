@@ -39,4 +39,20 @@ interface UserRepositoryInterface
      * @return User[]
      */
     public function findUsersToNotifyForInactivity(\DateTimeInterface $registeredBefore): array;
+
+    /**
+     * Retourne les utilisateurs à avertir de la suppression prochaine de leur compte :
+     * aucune connexion, activité ou demande de conservation du compte depuis $inactiveSince,
+     * hors super-administrateurs et utilisateurs déjà avertis.
+     *
+     * @return User[]
+     */
+    public function findInactiveUsersToWarnBeforeDeletion(\DateTimeInterface $inactiveSince): array;
+
+    /**
+     * Retourne les utilisateurs avertis avant $warnedBefore, n'ayant donné aucun signe d'activité depuis.
+     *
+     * @return User[]
+     */
+    public function findInactiveUsersToDelete(\DateTimeInterface $warnedBefore): array;
 }

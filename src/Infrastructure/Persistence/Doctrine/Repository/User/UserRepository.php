@@ -7,11 +7,13 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository\User;
 use App\Application\StringUtilsInterface;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\RegulationOrderRecord;
+use App\Domain\User\Enum\UserRolesEnum;
 use App\Domain\User\OrganizationUser;
 use App\Domain\User\Repository\UserRepositoryInterface;
 use App\Domain\User\User;
 use App\Domain\User\UserExportView;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 final class UserRepository extends ServiceEntityRepository implements UserRepositoryInterface
@@ -139,5 +141,38 @@ final class UserRepository extends ServiceEntityRepository implements UserReposi
             ->setParameter('publishedStatus', RegulationOrderRecordStatusEnum::PUBLISHED->value)
             ->getQuery()
             ->getResult();
+    }
+
+    public function findInactiveUsersToWarnBeforeDeletion(\DateTimeInterface $inactiveSince): array
+    {
+        return $this->createInactiveUsersQueryBuilder(':inactiveSince')
+            ->andWhere('u.registrationDate <= :inactiveSince')
+            ->andWhere('u.accountDeletionWarningSentAt IS NULL')
+            ->setParameter('inactiveSince', $inactiveSince)
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function findInactiveUsersToDelete(\DateTimeInterface $warnedBefore): array
+    {
+        return $this->createInactiveUsersQueryBuilder('u.accountDeletionWarningSentAt')
+            ->andWhere('u.accountDeletionWarningSentAt IS NOT NULL')
+            ->andWhere('u.accountDeletionWarningSentAt <= :warnedBefore')
+            ->setParameter('warnedBefore', $warnedBefore)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Utilisateurs (hors super-administrateurs) sans connexion, activité ni demande de conservation du compte après $since.
+     */
+    private function createInactiveUsersQueryBuilder(string $since): QueryBuilder
+    {
+        return $this->createQueryBuilder('u')
+            ->where('CAST(u.roles AS TEXT) NOT LIKE :superAdminRoleNeedle')
+            ->andWhere(\sprintf('u.lastLoginAt IS NULL OR u.lastLoginAt <= %s', $since))
+            ->andWhere(\sprintf('u.lastActiveAt IS NULL OR u.lastActiveAt <= %s', $since))
+            ->andWhere(\sprintf('u.accountRetentionConfirmedAt IS NULL OR u.accountRetentionConfirmedAt <= %s', $since))
+            ->setParameter('superAdminRoleNeedle', '%"' . UserRolesEnum::ROLE_SUPER_ADMIN->value . '"%');
     }
 }
