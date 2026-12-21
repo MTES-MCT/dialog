@@ -34,6 +34,9 @@ Encore
     // Quill styles
     .addStyleEntry('quill', './assets/styles/quill.css')
 
+    // Back-office (EasyAdmin)
+    .addStyleEntry('admin', './assets/styles/admin.css')
+
     // enables the Symfony UX Stimulus bridge (used in assets/bootstrap.js)
     .enableStimulusBridge('./assets/controllers.json')
 
@@ -117,7 +120,9 @@ Encore
                 // Marqueurs de sens A/B et flèche, créés par assets/maps/direction.js
                 /^app-direction-marker/,
                 // Dynamically generated per measure type (e.g. app-card--measure-noEntry)
-                /^app-card--measure-/
+                /^app-card--measure-/,
+                // Mode sombre du back-office : classe posée par EasyAdmin sur <body>
+                'ea-dark-scheme'
             ],
             greedy: [
                 // Source of complex selectors
