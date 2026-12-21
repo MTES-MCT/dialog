@@ -15,6 +15,6 @@ La documentation BetaGouv suggère d'utiliser un _inline script_.
 
 Or nous avons mis en place une protection CSP, ce qui interdit tout _inline script_.
 
-Nous incluons donc le code de suivi Matomo via Webpack Encore (voir `webpack.config.js`).
+Nous incluons donc le code de suivi Matomo via Webpack Encore (voir `webpack.config.mjs`).
 
 Voir : https://matomo.org/faq/general/faq_20904/
