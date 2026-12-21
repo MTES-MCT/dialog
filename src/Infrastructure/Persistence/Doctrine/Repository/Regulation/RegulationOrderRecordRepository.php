@@ -111,7 +111,7 @@ final class RegulationOrderRecordRepository extends ServiceEntityRepository impl
     private function createRegulationListQueryBuilder(): QueryBuilder
     {
         return $this->createQueryBuilder('roc')
-            ->select('roc.uuid, ro.identifier, ro.category, roc.status, roc.source, o.name as organizationName, o.uuid as organizationUuid')
+            ->select('roc.uuid, ro.identifier, ro.category, ro.updatable, roc.status, roc.source, o.name as organizationName, o.uuid as organizationUuid')
             ->addSelect(\sprintf('(%s) AS overallStartDate', str_replace('%%n', '10', self::OVERALL_START_DATE_QUERY_TEMPLATE)))
             ->addSelect(\sprintf('(%s) AS overallEndDate', str_replace('%%n', '11', self::OVERALL_END_DATE_QUERY_TEMPLATE)))
             ->addSelect(\sprintf('(%s) as nbLocations', self::COUNT_LOCATIONS_QUERY))

@@ -50,6 +50,7 @@ final class DuplicateMeasureFragmentController extends AbstractRegulationControl
     {
         /* On récupère le regulationOrderRecord pour vérifier que l'utilisateur a bien accès à l'organisation */
         $regulationOrderRecord = $this->getRegulationOrderRecord($regulationOrderRecordUuid);
+        $this->denyAccessUnlessCanUpdate($regulationOrderRecord);
 
         /** @var Measure|null */
         $measure = $this->queryBus->handle(new GetMeasureByUuidQuery($uuid));

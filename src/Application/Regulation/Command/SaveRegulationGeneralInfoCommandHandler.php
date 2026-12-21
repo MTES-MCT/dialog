@@ -48,6 +48,7 @@ final class SaveRegulationGeneralInfoCommandHandler
                     otherCategoryText: $command->otherCategoryText,
                     regulationOrderTemplate: $regulationOrderTemplate,
                     websiteUrl: $command->websiteUrl,
+                    updatable: $command->updatable,
                 ),
             );
             $regulationOrderRecord = $this->regulationOrderRecordRepository->add(
@@ -77,6 +78,7 @@ final class SaveRegulationGeneralInfoCommandHandler
             otherCategoryText: $command->otherCategoryText,
             regulationOrderTemplate: $regulationOrderTemplate,
             websiteUrl: $command->websiteUrl,
+            updatable: $command->updatable,
         );
 
         $this->commandBus->handle(new CreateRegulationOrderHistoryCommand($regulationOrder, ActionTypeEnum::UPDATE->value));

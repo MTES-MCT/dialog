@@ -9,6 +9,7 @@ use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
+/** "Arrêté de circulation" */
 class RegulationOrder
 {
     private Collection $measures;
@@ -24,6 +25,7 @@ class RegulationOrder
         private ?RegulationOrderTemplate $regulationOrderTemplate = null,
         // Lien vers la page d'information de la collectivité (arrêtés ZFE)
         private ?string $websiteUrl = null,
+        private bool $updatable = true,
     ) {
         $this->measures = new ArrayCollection();
     }
@@ -100,6 +102,11 @@ class RegulationOrder
         return $this->websiteUrl;
     }
 
+    public function isUpdatable(): bool
+    {
+        return $this->updatable;
+    }
+
     public function update(
         string $identifier,
         string $category,
@@ -108,6 +115,7 @@ class RegulationOrder
         ?string $otherCategoryText = null,
         ?RegulationOrderTemplate $regulationOrderTemplate = null,
         ?string $websiteUrl = null,
+        bool $updatable = true,
     ): void {
         $this->identifier = $identifier;
         $this->category = $category;
@@ -116,5 +124,6 @@ class RegulationOrder
         $this->otherCategoryText = $otherCategoryText;
         $this->regulationOrderTemplate = $regulationOrderTemplate;
         $this->websiteUrl = $websiteUrl;
+        $this->updatable = $updatable;
     }
 }

@@ -13,6 +13,11 @@
     <field name="websiteUrl" type="string" column="website_url" length="255" nullable="true"/>
     <field name="otherCategoryText" type="string" column="other_category_text" length="100" nullable="true"/>
     <field name="title" type="text" column="title" nullable="false"/>
+    <field name="updatable" type="boolean" column="updatable" nullable="false">
+      <options>
+        <option name="default">true</option>
+      </options>
+    </field>
     <one-to-many field="measures" target-entity="App\Domain\Regulation\Measure" mapped-by="regulationOrder"/>
     <one-to-one field="regulationOrderRecord" target-entity="App\Domain\Regulation\RegulationOrderRecord" mapped-by="regulationOrder"/>
     <many-to-one field="regulationOrderTemplate" target-entity="App\Domain\Regulation\RegulationOrderTemplate">

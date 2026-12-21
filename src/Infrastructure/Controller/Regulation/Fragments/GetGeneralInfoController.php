@@ -37,13 +37,14 @@ final class GetGeneralInfoController extends AbstractRegulationController
         $generalInfo = $this->getRegulationOrderRecordUsing(function () use ($uuid) {
             return $this->queryBus->handle(new GetGeneralInfoQuery($uuid));
         });
+        $regulationOrderRecord = $this->getRegulationOrderRecord($uuid);
 
         return new Response(
             $this->twig->render(
                 name: 'regulation/fragments/_general_info.html.twig',
                 context: [
                     'generalInfo' => $generalInfo,
-                    'canEdit' => $generalInfo->isSourceDialog(),
+                    'canUpdate' => $this->canUpdate($regulationOrderRecord),
                 ],
             ),
         );

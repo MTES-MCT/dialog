@@ -29,7 +29,7 @@
             <div class="fr-grid-row fr-grid-row--gutters">
                 <div class="fr-col-12 fr-col-md-8 fr-col-xl-9">
                     <div class="fr-mx-n4v fr-mx-md-0">
-                        {% include "regulation/fragments/_general_info.html.twig" with { canEdit: ((isSourceDialog or isDraft) and not isReadOnly), generalInfo } only %}
+                        {% include "regulation/fragments/_general_info.html.twig" with { canUpdate, generalInfo } only %}
                     </div>
                     <section aria-labelledby="measures-title">
                         <h3 id="measures-title" class="fr-h5 fr-x-text--default-grey fr-mt-5w">
@@ -41,12 +41,12 @@
                         <ul id="measure_list" class="fr-raw-list">
                             {% for measure in measures %}
                                 <li class="fr-mx-n4v fr-mx-md-0">
-                                    {% include "regulation/fragments/_measure.html.twig" with { isReadOnly, measure, generalInfo, canDelete } only %}
+                                    {% include "regulation/fragments/_measure.html.twig" with { canUpdate, measure, generalInfo, canDelete } only %}
                                 </li>
                             {% endfor %}
                         </ul>
 
-                        {% if not isReadOnly and (isSourceDialog or isDraft) %}
+                        {% if canUpdate %}
                             {% if measures|length > 0 %}
                                 {% include "regulation/fragments/_add_measure_link.html.twig" with { regulationOrderRecordUuid: generalInfo.uuid } only %}
                             {% else %}
@@ -136,14 +136,14 @@
                             uuid,
                             isZfe: generalInfo.subject == 'zfe',
                             websiteUrl: generalInfo.websiteUrl,
-                            canEdit: isSourceDialog or isDraft,
+                            canUpdate,
                         } only %}
 
                         <div class="app-card app-card--raised fr-mt-2w" data-testid="actions">
                             <div class="app-card__content">
                                 <h3 class="fr-h4 fr-mb-2w">{{ 'common.actions'|trans }}</h3>
                                 <ul class="fr-mt-2v fr-btns-group fr-btns-group--icon-left">
-                                    {% if isSourceDialog or isDraft %}
+                                    {% if canUpdate %}
                                         <li>
                                             <div id="block_publication">
                                                 {% if isDraft %}
@@ -221,7 +221,7 @@
                             uuid,
                             isZfe: generalInfo.subject == 'zfe',
                             websiteUrl: generalInfo.websiteUrl,
-                            canEdit: false,
+                            canUpdate: false,
                         } only %}
                     {% endif %}
                 </aside>
@@ -238,7 +238,7 @@
 {% block body_end %}
     {{ parent() }}
     {% if not isReadOnly %}
-        {% if (isSourceDialog or isDraft) and (isDraft or hasUnpublishedChanges) %}
+        {% if canUpdate and (isDraft or hasUnpublishedChanges) %}
             {% if is_granted(constant('App\\Infrastructure\\Security\\Voter\\RegulationOrderRecordVoter::PUBLISH'), regulationOrderRecord) %}
                 {% set publishModalLabel = hasUnpublishedChanges ? 'regulation.publish_changes'|trans : 'common.publish'|trans %}
                 {% include "common/confirmation_modal.html.twig" with {
@@ -253,7 +253,7 @@
             {% endif %}
         {% endif %}
 
-        {% if isSourceDialog or isDraft %}
+        {% if canUpdate %}
             {% include "common/confirmation_modal.html.twig" with {
                 id: 'measure-delete-modal',
                 title: 'measure.delete_modal.title'|trans,

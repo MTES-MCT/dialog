@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Infrastructure\Controller\Api;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Enum\RegulationSubjectEnum;
+use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
@@ -89,6 +90,52 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertIsArray($data);
         $this->assertArrayHasKey('uuid', $data);
         $this->assertArrayNotHasKey('rejectedLocations', $data);
+    }
+
+    public function testAddRegulationUpdatable(): void
+    {
+        $client = static::createClient();
+        $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CLIENT_ID' => 'clientId', 'HTTP_X_CLIENT_SECRET' => 'clientSecret'];
+        $payload = static fn (string $identifier): array => [
+            'identifier' => $identifier,
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Arrêté non modifiable',
+            'measures' => [[
+                'type' => 'noEntry',
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                    'isPermanent' => true,
+                ]],
+                'locations' => [[
+                    'roadType' => 'lane',
+                    'namedStreet' => [
+                        'cityCode' => '93070',
+                        'cityLabel' => 'saint ouen sur seine',
+                        'roadName' => 'rue eugène berthoud',
+                        'direction' => 'BOTH',
+                    ],
+                ]],
+            ]],
+        ];
+        $repository = static::getContainer()->get(RegulationOrderRecordRepositoryInterface::class);
+
+        $client->request('POST', '/api/regulations?updatable=false', [], [], $headers, json_encode($payload('API-0001')));
+        $this->assertResponseStatusCodeSame(201);
+        $uuid = json_decode($client->getResponse()->getContent(), true)['uuid'];
+        $this->assertFalse($repository->findOneByUuid($uuid)->getRegulationOrder()->isUpdatable());
+
+        // Sans le paramètre, l'arrêté est modifiable
+        $client->request('POST', '/api/regulations', [], [], $headers, json_encode($payload('API-0002')));
+        $this->assertResponseStatusCodeSame(201);
+        $uuid = json_decode($client->getResponse()->getContent(), true)['uuid'];
+        $this->assertTrue($repository->findOneByUuid($uuid)->getRegulationOrder()->isUpdatable());
+
+        // Valeur non booléenne refusée
+        $client->request('POST', '/api/regulations?updatable=abc', [], [], $headers, json_encode($payload('API-0003')));
+        $this->assertResponseStatusCodeSame(400);
     }
 
     public function testAddRegulationWithPartiallyRejectedLocations(): void

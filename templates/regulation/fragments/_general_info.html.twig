@@ -34,7 +34,7 @@
             </ul>
         </div>
 
-        {% if canEdit %}
+        {% if canUpdate %}
             <ul class="app-card__actions">
                 <li>
                     <form method="GET" action="{{ path('fragment_regulations_general_info_form', { uuid: generalInfo.uuid }) }}">

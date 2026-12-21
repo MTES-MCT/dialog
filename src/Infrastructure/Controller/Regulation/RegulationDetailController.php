@@ -66,22 +66,21 @@ final class RegulationDetailController extends AbstractRegulationController
         $regulationOrderUuid = $regulationOrderRecord->getRegulationOrder()->getUuid();
         $organizationUuid = $regulationOrderRecord->getOrganizationUuid();
         $measures = $this->queryBus->handle(new GetMeasuresQuery($uuid));
-        $isReadOnly = !($currentUser && $this->canOrganizationAccessToRegulation->isSatisfiedBy($organizationUuid, $currentUser->getUserOrganizationUuids()));
+        $canUpdate = $this->canUpdate($regulationOrderRecord);
 
         $latestHistory = $this->queryBus->handle(new GetRegulationOrderHistoryQuery($regulationOrderUuid, $organizationUuid));
 
-        $isSourceDialog = $generalInfo->isSourceDialog();
         $isDraft = $generalInfo->isDraft();
         $hasUnpublishedChanges = !$isDraft && $latestHistory && $latestHistory->action === ActionTypeEnum::UPDATE->value;
 
         $context = [
             'uuid' => $uuid,
             'isDraft' => $isDraft,
-            'isSourceDialog' => $isSourceDialog,
             'hasUnpublishedChanges' => $hasUnpublishedChanges,
-            'canPublish' => !$isReadOnly && $this->canRegulationOrderRecordBePublished->isSatisfiedBy(new ArrayRegulationMeasures($measures)),
-            'canDelete' => !$isReadOnly && $isSourceDialog && $this->canDeleteMeasures->isSatisfiedBy(new ArrayRegulationMeasures($measures)),
-            'isReadOnly' => $isReadOnly,
+            'canPublish' => $canUpdate && $this->canRegulationOrderRecordBePublished->isSatisfiedBy(new ArrayRegulationMeasures($measures)),
+            'canDelete' => $canUpdate && $this->canDeleteMeasures->isSatisfiedBy(new ArrayRegulationMeasures($measures)),
+            'isReadOnly' => !($currentUser && $this->canOrganizationAccessToRegulation->isSatisfiedBy($organizationUuid, $currentUser->getUserOrganizationUuids())),
+            'canUpdate' => $canUpdate,
             'generalInfo' => $generalInfo,
             'isPermanent' => $regulationOrderRecord->getRegulationOrder()->isPermanent(),
             'measures' => $measures,

@@ -9,6 +9,7 @@ use App\Domain\Regulation\Measure;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
+/** "Localisation d'une mesure d'un arrêté de circulation" */
 class Location
 {
     /** @var Collection<int, WholeCityException> */

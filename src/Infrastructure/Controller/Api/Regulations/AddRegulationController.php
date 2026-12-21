@@ -62,6 +62,13 @@ final class AddRegulationController
         description: 'Si `true`, une localisation rejetée n\'empêche pas l\'intégration des autres (voir « Localisations rejetées »). Par défaut, toute erreur fait échouer la requête.',
         schema: new OA\Schema(type: 'boolean', default: false),
     )]
+    #[OA\Parameter(
+        name: 'updatable',
+        in: 'query',
+        required: false,
+        description: 'Par défaut à true. Si `false`, un arrêté ajouté ou modifié par l\'API ne peut être modifié dans les formulaires DiaLog.',
+        schema: new OA\Schema(type: 'boolean', default: true),
+    )]
     #[OA\RequestBody(
         required: true,
         content: new OA\JsonContent(
@@ -320,6 +327,7 @@ final class AddRegulationController
         Request $request,
         #[MapRequestPayload] RegulationGeneralInfoDTO $dto,
         #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] bool $acceptWithErrors = false,
+        #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] bool $updatable = true,
     ): JsonResponse {
         /** @var OrganizationAwareUserInterface $user */
         $user = $this->security->getUser();
@@ -329,6 +337,7 @@ final class AddRegulationController
         $generalInfo->source = RegulationOrderRecordSourceEnum::API->value;
         $generalInfo->organization = $organization;
         $this->objectMapper->map($dto, $generalInfo);
+        $generalInfo->updatable = $updatable;
 
         try {
             $regulationOrderRecord = $this->commandBus->handle(

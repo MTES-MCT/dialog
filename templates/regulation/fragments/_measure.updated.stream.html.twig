@@ -1,6 +1,7 @@
 <turbo-stream action="replace" target="block_measure_{{ measure.uuid }}">
     <template>
-        {% include 'regulation/fragments/_measure.html.twig' with { measure, generalInfo, canDelete, isReadOnly: false } only %}
+        {# canUpdate est forcément à true dans ce contexte  #}
+        {% include 'regulation/fragments/_measure.html.twig' with { measure, generalInfo, canDelete, canUpdate: true } only %}
     </template>
 </turbo-stream>
 

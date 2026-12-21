@@ -10,6 +10,7 @@ use App\Domain\Regulation\Location\Location;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
+/** "Mesure d'un arrêté de circulation" */
 class Measure
 {
     private Collection $locations;
