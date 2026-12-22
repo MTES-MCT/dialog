@@ -483,10 +483,6 @@
                 <source>regulation.export.doc.mention</source>
                 <target>DOCX - moins de 100ko</target>
             </trans-unit>
-            <trans-unit id="regulation.export.doc.mention.disabled">
-                <source>regulation.export.doc.mention.disabled</source>
-                <target>Le document n'est pas disponible car il n'est pas associé à un modèle d'arrêté.</target>
-            </trans-unit>
             <trans-unit id="regulation.export.doc.loading">
                 <source>regulation.export.doc.loading</source>
                 <target>Génération du document en cours…</target>
