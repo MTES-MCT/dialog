@@ -80,7 +80,7 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandlerTest extends T
                 'name' => $organization->getName(),
             ]);
 
-        ($this->handler)($this->command);
+        $this->assertTrue(($this->handler)($this->command));
 
         $this->assertEquals($geometry, $organization->getGeometry());
         $this->assertEquals($this->now, $organization->getUpdatedAt());
@@ -157,6 +157,6 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandlerTest extends T
                 'message' => $exception->getMessage(),
             ]);
 
-        ($this->handler)($this->command);
+        $this->assertFalse(($this->handler)($this->command));
     }
 }

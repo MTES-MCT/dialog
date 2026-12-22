@@ -20,7 +20,10 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandler
     ) {
     }
 
-    public function __invoke(SyncOrganizationAdministrativeBoundariesCommand $command): void
+    /**
+     * Renvoie false lorsque le contour n'a pas pu être récupéré (code territorial inconnu, API Géo indisponible).
+     */
+    public function __invoke(SyncOrganizationAdministrativeBoundariesCommand $command): bool
     {
         $organization = $this->organizationRepository->findOneByUuid($command->organizationUuid);
         if (!$organization) {
@@ -44,11 +47,13 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandler
                 'message' => $e->getMessage(),
             ]);
 
-            return;
+            return false;
         }
 
         $organization
             ->setGeometry($geometry)
             ->setUpdatedAt($this->dateUtils->getNow());
+
+        return true;
     }
 }
