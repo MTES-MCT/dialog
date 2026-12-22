@@ -28,6 +28,9 @@ Dans GitHub Actions, les variables et secrets suivants sont configurés :
 | `APP_LITTERALIS_ORG_<NAME>_CREDENTIALS` | Secret | Identifiants d'accès à l'API Litteralis de l'organisation, au format `username:password` (à définir pour chaque organisation `<NAME>` dans `APP_LITTERALIS_ENABLED_ORGS`). es identifiants sont à activer dans Litteralis par la collectivité qui nous donne accès à ses données. |
 | `GH_SCALINGO_SSH_PRIVATE_KEY` | Secret | Clé SSH privée permettant l'accès à Scalingo par la CI |
 
+> [!IMPORTANT]
+> Pour des raisons de sécurité, le workflow ne transmet pas l'ensemble des secrets au runner. Lors de l'ajout d'une organisation, il faut donc aussi déclarer ses secrets `APP_LITTERALIS_ORG_<NAME>_ID` et `APP_LITTERALIS_ORG_<NAME>_CREDENTIALS` dans le bloc `env` de l'étape « Init organization environment variables » du [workflow](../../.github/workflows/litteralis_import.yml).
+
 ## Utilisation
 
 ### Avec GitHub Actions
