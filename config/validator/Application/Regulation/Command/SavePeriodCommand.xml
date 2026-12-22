@@ -61,7 +61,7 @@
                 <option name="constraints">
                     <constraint name="Expression">
                         <option name="expression">
-                            this.endTime >= this.startTime
+                            this.endTime > this.startTime
                         </option>
                         <option name="message">regulation.period.error.end_time</option>
                     </constraint>
