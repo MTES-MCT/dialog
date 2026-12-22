@@ -44,6 +44,11 @@ jobs:
         with:
           php-version: '8.4'
 
+      # Babel 8 (Encore 7) requiert Node.js ^22.18 || ^24.11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Get Composer Cache Directory
         id: composer-cache
         run: |

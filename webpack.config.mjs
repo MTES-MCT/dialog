@@ -1,11 +1,11 @@
-const path = require('path');
-const glob = require('glob');
-const Dotenv = require('dotenv');
-const Encore = require('@symfony/webpack-encore');
-const { PurgeCSSPlugin } = require('purgecss-webpack-plugin');
+import path from 'node:path';
+import { globSync } from 'node:fs';
+import Dotenv from 'dotenv';
+import Encore from '@symfony/webpack-encore';
+import { PurgeCSSPlugin } from 'purgecss-webpack-plugin';
 
 // Manually configure the runtime environment if not already configured yet by the "encore" command.
-// It's useful when you use tools that rely on webpack.config.js file.
+// It's useful when you use tools that rely on webpack.config.mjs file.
 if (!Encore.isRuntimeEnvironmentConfigured()) {
     Encore.configureRuntimeEnvironment(process.env.NODE_ENV || 'dev');
 }
@@ -54,20 +54,18 @@ Encore
      * https://symfony.com/doc/current/frontend.html#adding-more-features
      */
     .cleanupOutputBeforeBuild()
-    .enableBuildNotifications()
     .enableSourceMaps(!Encore.isProduction())
     // enables hashed filenames (e.g. app.abc123.css)
     .enableVersioning(Encore.isProduction())
 
-    // configure Babel
-    // .configureBabel((config) => {
-    //     config.plugins.push('@babel/a-babel-plugin');
-    // })
+    // Babel 8 removed useBuiltIns/corejs from @babel/preset-env: polyfills are injected by this plugin instead
+    .configureBabel((config) => {
+        config.plugins.push(['polyfill-corejs3', { method: 'usage-global', version: '3.23' }]);
+    })
 
-    // enables and configure @babel/preset-env polyfills
-    .configureBabelPresetEnv((config) => {
-        config.useBuiltIns = 'usage';
-        config.corejs = '3.23';
+    // Encore 7 no longer minifies CSS by default
+    .configureCssMinimizerPlugin((options, MinimizerPlugin) => {
+        options.minify = MinimizerPlugin.lightningCssMinify;
     })
 
     // enables Sass/SCSS support with modern API
@@ -92,8 +90,8 @@ Encore
     // See: https://purgecss.com/plugins/webpack.html
     .addPlugin(new PurgeCSSPlugin({
         paths: [
-            ...glob.sync(path.join(__dirname, 'templates', '**', '*.html.twig'), { nodir: true }),
-            ...glob.sync(path.join(__dirname, 'src', '**', '*.php'), { nodir: true }),
+            ...globSync('templates/**/*.html.twig', { cwd: import.meta.dirname }).map((file) => path.join(import.meta.dirname, file)),
+            ...globSync('src/**/*.php', { cwd: import.meta.dirname }).map((file) => path.join(import.meta.dirname, file)),
         ],
         safelist: {
             standard: [
@@ -151,4 +149,4 @@ Encore
     })
     ;
 
-module.exports = Encore.getWebpackConfig();
+export default await Encore.getWebpackConfig();
