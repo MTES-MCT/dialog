@@ -6,9 +6,13 @@ namespace App\Tests\Integration\Infrastructure\Symfony\Command;
 
 use App\Domain\User\Enum\TokenTypeEnum;
 use App\Domain\User\Enum\UserRolesEnum;
+use App\Domain\User\Organization;
+use App\Domain\User\OrganizationUser;
+use App\Domain\User\PasswordUser;
 use App\Domain\User\Repository\UserRepositoryInterface;
 use App\Domain\User\Token;
 use App\Domain\User\User;
+use App\Infrastructure\Persistence\Doctrine\Fixtures\OrganizationFixture;
 use App\Infrastructure\Symfony\Command\ProcessInactiveAccountsCommand;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -72,13 +76,66 @@ final class ProcessInactiveAccountsCommandTest extends KernelTestCase
         $container = static::getContainer();
         $entityManager = $container->get(EntityManagerInterface::class);
         $entityManager->persist($this->createUser('c3333333-3333-3333-3333-333333333333', 'dry-run@example.com'));
+        $entityManager->persist(
+            $this->createUser('c4444444-4444-4444-4444-444444444444', 'dry-run-delete@example.com')
+                ->setAccountDeletionWarningSentAt(new \DateTimeImmutable('2023-05-01')),
+        );
         $entityManager->flush();
 
         $commandTester = new CommandTester($container->get(ProcessInactiveAccountsCommand::class));
         $commandTester->execute(['--dry-run' => true]);
         $commandTester->assertCommandIsSuccessful();
 
-        $this->assertNull($container->get(UserRepositoryInterface::class)->findOneByEmail('dry-run@example.com')->getAccountDeletionWarningSentAt());
+        $display = $commandTester->getDisplay();
+        $this->assertStringContainsString('Compte supprimé : dry-run-delete@example.com', $display);
+        $this->assertStringContainsString('Avertissement de suppression envoyé à dry-run@example.com', $display);
+        $this->assertStringContainsString('1 compte(s) supprimé(s), 1 utilisateur(s) averti(s).', $display);
+
+        $userRepository = $container->get(UserRepositoryInterface::class);
+        $this->assertNull($userRepository->findOneByEmail('dry-run@example.com')->getAccountDeletionWarningSentAt());
+        $this->assertNotNull($userRepository->findOneByEmail('dry-run-delete@example.com'));
+        $this->assertCount(0, $entityManager->getRepository(Token::class)->findBy(['type' => TokenTypeEnum::KEEP_ACCOUNT->value, 'user' => 'c3333333-3333-3333-3333-333333333333']));
         $this->assertEmailCount(0);
+    }
+
+    public function testDeleteUserWithRelatedData(): void
+    {
+        self::bootKernel();
+        $container = static::getContainer();
+        $entityManager = $container->get(EntityManagerInterface::class);
+
+        $user = $this->createUser('c5555555-5555-5555-5555-555555555555', 'with-relations@example.com')
+            ->setAccountDeletionWarningSentAt(new \DateTimeImmutable('2023-05-01'));
+        $organization = $entityManager->getReference(Organization::class, OrganizationFixture::SEINE_SAINT_DENIS_ID);
+        $entityManager->persist($user);
+        $entityManager->persist(new PasswordUser('c5555555-0000-0000-0000-000000000001', 'password', $user));
+        $entityManager->persist(
+            (new OrganizationUser('c5555555-0000-0000-0000-000000000002'))
+                ->setUser($user)
+                ->setOrganization($organization),
+        );
+        $entityManager->persist(new Token(
+            'c5555555-0000-0000-0000-000000000003',
+            'relatedKeepAccountToken',
+            TokenTypeEnum::KEEP_ACCOUNT->value,
+            $user,
+            new \DateTimeImmutable('2023-05-01'),
+            new \DateTimeImmutable('2023-06-01'),
+        ));
+        $entityManager->flush();
+        $entityManager->clear();
+
+        $commandTester = new CommandTester($container->get(ProcessInactiveAccountsCommand::class));
+        $commandTester->execute([]);
+        $commandTester->assertCommandIsSuccessful();
+        $this->assertStringContainsString('Compte supprimé : with-relations@example.com', $commandTester->getDisplay());
+
+        $entityManager->clear();
+        $this->assertNull($entityManager->find(User::class, 'c5555555-5555-5555-5555-555555555555'));
+        $this->assertNull($entityManager->find(PasswordUser::class, 'c5555555-0000-0000-0000-000000000001'));
+        $this->assertNull($entityManager->find(OrganizationUser::class, 'c5555555-0000-0000-0000-000000000002'));
+        $this->assertNull($entityManager->find(Token::class, 'c5555555-0000-0000-0000-000000000003'));
+        // L'organisation n'est pas supprimée avec l'utilisateur.
+        $this->assertNotNull($entityManager->find(Organization::class, OrganizationFixture::SEINE_SAINT_DENIS_ID));
     }
 }
