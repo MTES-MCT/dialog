@@ -40,10 +40,10 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
                     'critairTypes' => ['critair2'],
                 ],
                 'periods' => [[
-                    'startDate' => '2025-10-16T13:01:02.887Z',
-                    'startTime' => '2025-10-16T13:01:02.887Z',
-                    'endDate' => '2025-10-16T13:01:02.887Z',
-                    'endTime' => '2025-10-16T13:01:02.887Z',
+                    'startDate' => '2025-10-16T13:00:00.000Z',
+                    'startTime' => '2025-10-16T13:00:00.000Z',
+                    'endDate' => '2025-10-16T14:00:00.000Z',
+                    'endTime' => '2025-10-16T14:00:00.000Z',
                     'recurrenceType' => 'everyDay',
                     'isPermanent' => true,
                     'dailyRange' => [
@@ -51,8 +51,8 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
                         'applicableDays' => ['monday'],
                     ],
                     'timeSlots' => [[
-                        'startTime' => '2025-10-16T13:01:02.887Z',
-                        'endTime' => '2025-10-16T13:01:02.887Z',
+                        'startTime' => '2025-10-16T13:00:00.000Z',
+                        'endTime' => '2025-10-16T14:00:00.000Z',
                     ]],
                 ]],
                 'locations' => [[
