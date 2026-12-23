@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository\Regulation;
 
 use App\Application\Organization\View\MapBboxView;
 use App\Domain\Condition\Period\PublicHolidayCalendar;
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
@@ -99,6 +100,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
         bool $includeHeavyGoodsVehicles = true,
+        ?CollectivityIdentifier $collectivity = null,
     ): string {
         [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types] = $this->buildMapFilterSql(
             $includePermanentRegulations,
@@ -109,6 +111,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $status,
             $organizationUuids,
             $includeHeavyGoodsVehicles,
+            $collectivity,
         );
 
         $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
@@ -183,6 +186,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         ?\DateTimeInterface $endDate = null,
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
+        ?CollectivityIdentifier $collectivity = null,
     ): string {
         [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types] = $this->buildMapFilterSql(
             $includePermanentRegulations,
@@ -194,6 +198,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $organizationUuids,
             // Une ZFE qui vise entre autres les poids-lourds n'est pas une restriction propre aux poids-lourds
             includeHeavyGoodsVehicles: true,
+            collectivity: $collectivity,
             zfeZones: true,
         );
 
@@ -257,6 +262,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         ?\DateTimeInterface $startDate = null,
         ?\DateTimeInterface $endDate = null,
         bool $includeHeavyGoodsVehicles = true,
+        ?CollectivityIdentifier $collectivity = null,
     ): string {
         [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types] = $this->buildMapFilterSql(
             $includePermanentRegulations,
@@ -267,6 +273,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             RegulationOrderRecordStatusEnum::PUBLISHED,
             [],
             $includeHeavyGoodsVehicles,
+            $collectivity,
         );
 
         $extraWhere = \sprintf(
@@ -383,6 +390,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         RegulationOrderRecordStatusEnum $status,
         array $organizationUuids,
         bool $includeHeavyGoodsVehicles = true,
+        ?CollectivityIdentifier $collectivity = null,
         bool $zfeZones = false,
     ): array {
         $parameters = [
@@ -435,6 +443,18 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                 WHERE vs.measure_uuid = m.uuid
                 AND vs.restricted_types::jsonb @> \'["heavyGoodsVehicle"]\'::jsonb
             )';
+        }
+
+        // Filtre par collectivité du COG : on ne garde que les localisations qui intersectent son contour.
+        if ($collectivity !== null) {
+            $regulationTypeWhereClause .= ' AND EXISTS (
+                SELECT 1 FROM fr_collectivity AS c
+                WHERE c.type = :collectivityType
+                AND c.code = :collectivityCode
+                AND ST_Intersects(l.geometry, c.geometry)
+            )';
+            $parameters['collectivityType'] = $collectivity->type->value;
+            $parameters['collectivityCode'] = $collectivity->code;
         }
 
         $measureDatesCondition = '';

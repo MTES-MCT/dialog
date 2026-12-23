@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Regulation\Repository;
 
 use App\Application\Organization\View\MapBboxView;
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Location\Location;
 
@@ -30,6 +31,7 @@ interface LocationRepositoryInterface
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
         bool $includeHeavyGoodsVehicles = true,
+        ?CollectivityIdentifier $collectivity = null,
     ): string;
 
     /**
@@ -47,6 +49,7 @@ interface LocationRepositoryInterface
         ?\DateTimeInterface $endDate = null,
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
+        ?CollectivityIdentifier $collectivity = null,
     ): string;
 
     public function findGeometriesForRegulationOrderRecord(string $uuid): array;
@@ -73,6 +76,7 @@ interface LocationRepositoryInterface
         ?\DateTimeInterface $startDate = null,
         ?\DateTimeInterface $endDate = null,
         bool $includeHeavyGoodsVehicles = true,
+        ?CollectivityIdentifier $collectivity = null,
     ): string;
 
     /**

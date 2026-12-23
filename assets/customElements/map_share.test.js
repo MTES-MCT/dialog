@@ -185,4 +185,16 @@ describe('d-map-share', () => {
         expect(url.searchParams.get('map_filter_form[displayTemporaryRegulations]')).toBe('yes');
         expect(url.searchParams.get('embed')).toBe('1');
     });
+
+    it('reprend le filtre par collectivité de l’URL courante, sans organisation', () => {
+        window.history.replaceState(null, '', '/carte?collectivityType=departement&collectivityCode=93');
+        mount({ withOrgSelect: false });
+        openModal();
+
+        const url = getEmbedUrl();
+        expect(url.searchParams.get('collectivityType')).toBe('departement');
+        expect(url.searchParams.get('collectivityCode')).toBe('93');
+        expect(url.searchParams.has('organizationUuid')).toBe(false);
+        expect(url.searchParams.get('embed')).toBe('1');
+    });
 });
