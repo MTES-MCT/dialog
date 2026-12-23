@@ -29,7 +29,7 @@ Le filtre par collectivité de l'API (`collectivityType` / `collectivityCode` su
 Les contours sont ceux publiés par Etalab ([contours-administratifs](https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/), dérivés d'ADMIN EXPRESS et du COG, simplifiés à 50 m). L'API Géo ne fournit pas les contours des départements et régions. Ils sont stockés dans la table `fr_collectivity` par la commande `app:data:fr_collectivities` (téléchargement d'environ 25 Mo, moins d'une minute).
 
 * Lors du dev, l'import est fait lors de `make install` s'il n'a jamais été fait.
-* En production, l'import est fait au déploiement (`scalingo-postdeploy`) uniquement si la table est vide (`--if-empty`).
+* En production, l'import est fait au déploiement (`scalingo-postdeploy`) avec `--if-empty` : seuls les types de collectivités absents de la table sont importés.
 * En test, des contours fictifs sont chargés par `CollectivityFixture`.
 
 Pour mettre à jour les contours (une fois par an, après la publication du nouveau COG), lancer :

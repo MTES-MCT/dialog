@@ -54,6 +54,26 @@ final class GeoJsonFeatureStreamReaderTest extends TestCase
         $this->assertSame([], $this->read('{"type":"FeatureCollection","features":[]}', 4));
     }
 
+    public static function provideTruncatedJson(): array
+    {
+        return [
+            'inside a feature' => ['{"type":"FeatureCollection","features":[{"type":"Feature"},{"type":"Feat'],
+            'after a feature' => ['{"type":"FeatureCollection","features":[{"type":"Feature"},'],
+            'inside a string' => ['{"type":"FeatureCollection","features":[{"type":"Feature"}],"name":"abc'],
+        ];
+    }
+
+    /**
+     * @dataProvider provideTruncatedJson
+     */
+    public function testThrowsWhenStreamIsTruncated(string $json): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unexpected end of GeoJSON stream');
+
+        $this->read($json, 4);
+    }
+
     public function testThrowsWhenStreamCannotBeRead(): void
     {
         $wrapper = new class {

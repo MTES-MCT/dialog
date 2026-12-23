@@ -45,27 +45,33 @@ final class LoadFrCollectivitiesCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('if-empty', null, InputOption::VALUE_NONE, 'Only import when the table is empty (e.g. on deployment)')
+            ->addOption('if-empty', null, InputOption::VALUE_NONE, 'Only import the collectivity types not loaded yet (e.g. on deployment)')
             ->addOption('type', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, \sprintf('Collectivity types to import (%s). Default: all', implode(', ', array_keys(self::FILES))));
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        if ($input->getOption('if-empty') && $this->collectivityRepository->countAll() > 0) {
-            $output->writeln('Collectivities already loaded, skipping.');
+        $typeEnums = [];
 
-            return Command::SUCCESS;
-        }
-
-        $types = $input->getOption('type') ?: array_keys(self::FILES);
-
-        foreach ($types as $type) {
+        foreach ($input->getOption('type') ?: array_keys(self::FILES) as $type) {
             $typeEnum = CollectivityTypeEnum::tryFrom($type);
 
             if ($typeEnum === null) {
                 $output->writeln(\sprintf('<error>Unknown collectivity type "%s"</error>', $type));
 
                 return Command::INVALID;
+            }
+
+            $typeEnums[] = $typeEnum;
+        }
+
+        foreach ($typeEnums as $typeEnum) {
+            // Chaque type est importé dans sa propre transaction : on vérifie donc type par type,
+            // pour qu'un import initial interrompu soit complété au déploiement suivant.
+            if ($input->getOption('if-empty') && $this->collectivityRepository->countByType($typeEnum) > 0) {
+                $output->writeln(\sprintf('Collectivities of type "%s" already loaded, skipping.', $typeEnum->value));
+
+                continue;
             }
 
             $url = \sprintf('%s/%s', self::BASE_URL, self::FILES[$typeEnum->value]);

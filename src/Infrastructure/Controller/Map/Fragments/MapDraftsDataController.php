@@ -61,6 +61,8 @@ final class MapDraftsDataController
         );
         $form->handleRequest($request);
 
+        $collectivity = CollectivityIdentifier::tryFromParameters($request->query->getString('collectivityType'), $request->query->getString('collectivityCode'));
+
         $locationsAsGeoJson = $this->locationRepository->findAllForMapAsGeoJSON(
             $dto->displayPermanentRegulations,
             $dto->displayTemporaryRegulations,
@@ -70,7 +72,7 @@ final class MapDraftsDataController
             RegulationOrderRecordStatusEnum::DRAFT,
             $organizationUuids,
             $dto->displayHeavyGoodsVehicles,
-            CollectivityIdentifier::tryFromParameters($request->query->getString('collectivityType'), $request->query->getString('collectivityCode')),
+            $collectivity,
         );
 
         if (!$dto->displayZfe) {
@@ -86,6 +88,7 @@ final class MapDraftsDataController
             $dto->endDate,
             RegulationOrderRecordStatusEnum::DRAFT,
             $organizationUuids,
+            $collectivity,
         );
 
         $locations = json_decode($locationsAsGeoJson, true);

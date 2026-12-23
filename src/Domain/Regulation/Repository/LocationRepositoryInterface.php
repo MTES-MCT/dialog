@@ -49,6 +49,7 @@ interface LocationRepositoryInterface
         ?\DateTimeInterface $endDate = null,
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
+        ?CollectivityIdentifier $collectivity = null,
     ): string;
 
     public function findGeometriesForRegulationOrderRecord(string $uuid): array;

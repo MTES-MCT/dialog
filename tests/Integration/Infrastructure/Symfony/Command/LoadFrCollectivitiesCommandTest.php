@@ -76,7 +76,7 @@ final class LoadFrCollectivitiesCommandTest extends KernelTestCase
         $this->assertSame('Seine-Saint-Denis', $this->collectivityRepository->findName(new CollectivityIdentifier(CollectivityTypeEnum::DEPARTEMENT, '93')));
     }
 
-    public function testIfEmptySkipsWhenAlreadyLoaded(): void
+    public function testIfEmptyOnlyImportsMissingTypes(): void
     {
         $requestedUrls = [];
         $commandTester = $this->createCommandTester($requestedUrls);
@@ -84,8 +84,10 @@ final class LoadFrCollectivitiesCommandTest extends KernelTestCase
         $commandTester->execute(['--if-empty' => true]);
 
         $commandTester->assertCommandIsSuccessful();
-        $this->assertSame([], $requestedUrls);
-        $this->assertStringContainsString('already loaded', $commandTester->getDisplay());
+        // Les fixtures contiennent régions, départements et communes, mais pas d'EPCI.
+        $this->assertSame([LoadFrCollectivitiesCommand::BASE_URL . '/epci-50m.geojson.gz'], $requestedUrls);
+        $this->assertStringContainsString('Collectivities of type "commune" already loaded, skipping.', $commandTester->getDisplay());
+        $this->assertSame('Seine-Saint-Denis', $this->collectivityRepository->findName(new CollectivityIdentifier(CollectivityTypeEnum::DEPARTEMENT, '93')));
     }
 
     public function testDownloadErrorRemovesTemporaryFile(): void

@@ -186,6 +186,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         ?\DateTimeInterface $endDate = null,
         RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
         array $organizationUuids = [],
+        ?CollectivityIdentifier $collectivity = null,
     ): string {
         [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types] = $this->buildMapFilterSql(
             $includePermanentRegulations,
@@ -197,6 +198,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $organizationUuids,
             // Une ZFE qui vise entre autres les poids-lourds n'est pas une restriction propre aux poids-lourds
             includeHeavyGoodsVehicles: true,
+            collectivity: $collectivity,
             zfeZones: true,
         );
 

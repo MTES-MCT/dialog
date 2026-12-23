@@ -61,9 +61,12 @@ final class CollectivityRepository extends ServiceEntityRepository implements Co
         );
     }
 
-    public function countAll(): int
+    public function countByType(CollectivityTypeEnum $type): int
     {
-        return (int) $this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM fr_collectivity');
+        return (int) $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM fr_collectivity WHERE type = :type',
+            ['type' => $type->value],
+        );
     }
 
     public function replaceAllFromGeoJSONFeatures(CollectivityTypeEnum $type, iterable $features): int

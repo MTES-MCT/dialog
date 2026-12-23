@@ -14,7 +14,7 @@ interface CollectivityRepositoryInterface
 
     public function findMapBbox(CollectivityIdentifier $identifier): ?MapBboxView;
 
-    public function countAll(): int;
+    public function countByType(CollectivityTypeEnum $type): int;
 
     /**
      * Remplace les collectivités du type donné par des entités GeoJSON (features)

@@ -140,6 +140,19 @@ final class MapZonesDataControllerTest extends AbstractWebTestCase
         $this->assertCount(2, $this->getFeatures($client, self::ZONES_QUERY . '&map_filter_form[measureTypes][]=speedLimitation'));
     }
 
+    public function testCollectivityFilter(): void
+    {
+        $client = static::createClient();
+        $this->makeFixtureRegulationZfe($client, 'published');
+        $client->getContainer()->get('doctrine.dbal.default_connection')->executeStatement(
+            "INSERT INTO fr_collectivity (type, code, name, geometry)
+            VALUES ('commune', '13055', 'Marseille', ST_GeomFromText('POLYGON((5.3 43.2, 5.5 43.2, 5.5 43.4, 5.3 43.4, 5.3 43.2))', 4326))",
+        );
+
+        $this->assertCount(2, $this->getFeatures($client, self::ZONES_QUERY . '&collectivityType=commune&collectivityCode=93070'));
+        $this->assertSame([], $this->getFeatures($client, self::ZONES_QUERY . '&collectivityType=commune&collectivityCode=13055'));
+    }
+
     public function testDraftsAreNotPublic(): void
     {
         $client = static::createClient();

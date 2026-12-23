@@ -100,5 +100,11 @@ final class GeoJsonFeatureStreamReader
                 $feature .= substr($chunk, $featureStart);
             }
         }
+
+        // Flux tronqué (téléchargement interrompu…) : on échoue pour que l'import soit annulé
+        // plutôt que de remplacer les contours existants par une liste incomplète.
+        if ($depth !== 0 || $inString) {
+            throw new \RuntimeException('Unexpected end of GeoJSON stream');
+        }
     }
 }
