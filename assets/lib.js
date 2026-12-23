@@ -5,7 +5,24 @@
 export function registerTurboEventHandlers() {
     document.addEventListener('turbo:frame-missing', (event) => {
         _displayAnyDebugExceptionPage(event);
+        _followRedirectInFullPage(event);
     });
+}
+
+// Quand le serveur redirige la requête d'un bloc vers une autre page (connexion après
+// expiration de la session, saisie du code de double authentification…), la réponse ne
+// contient pas le bloc attendu et Turbo affiche « Content missing » à sa place.
+// On affiche alors la page de destination en pleine page.
+function _followRedirectInFullPage(event) {
+    /** @type {Response} */
+    const response = event.detail.response;
+
+    if (event.defaultPrevented || !response.redirected) {
+        return;
+    }
+
+    event.preventDefault();
+    event.detail.visit(response);
 }
 
 function _displayAnyDebugExceptionPage(event) {

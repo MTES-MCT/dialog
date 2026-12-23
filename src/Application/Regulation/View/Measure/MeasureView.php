@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Regulation\View\Measure;
 
+use App\Application\Regulation\PeriodPublicHolidaysProvider;
 use App\Application\Regulation\View\DailyRangeView;
 use App\Application\Regulation\View\PeriodView;
 use App\Application\Regulation\View\TimeSlotView;
@@ -24,7 +25,7 @@ readonly class MeasureView
     ) {
     }
 
-    public static function fromEntity(Measure $measure): self
+    public static function fromEntity(Measure $measure, ?PeriodPublicHolidaysProvider $publicHolidaysProvider = null): self
     {
         $periods = [];
         $locations = [];
@@ -47,6 +48,8 @@ readonly class MeasureView
                 $period->getEndDateTime(),
                 $dailyRangeView,
                 $timeSlotsViews,
+                $period->isPublicHolidaysExcluded(),
+                $publicHolidaysProvider?->getExcludedPublicHolidays($period) ?? [],
             );
         }
 
@@ -62,6 +65,7 @@ readonly class MeasureView
                         fromRoadName: $namedStreet->getFromRoadName(),
                         toHouseNumber: $namedStreet->getToHouseNumber(),
                         toRoadName: $namedStreet->getToRoadName(),
+                        direction: $namedStreet->getDirection(),
                     ),
                     geometry: $location->getGeometry(),
                 );
@@ -80,6 +84,7 @@ readonly class MeasureView
                         toPointNumber: $numberedRoad->getToPointNumber(),
                         toAbscissa: $numberedRoad->getToAbscissa() ?? 0,
                         toSide: $numberedRoad->getToSide(),
+                        direction: $numberedRoad->getDirection(),
                     ),
                     storageArea: $storageArea ? new StorageAreaView($storageArea->getDescription()) : null,
                     geometry: $location->getGeometry(),
@@ -91,6 +96,7 @@ readonly class MeasureView
                     rawGeoJSON: new RawGeoJSONView(
                         label: $rawGeoJSON->getLabel(),
                         exceptions: self::exceptionViews($location),
+                        direction: $rawGeoJSON->getDirection(),
                     ),
                     geometry: $location->getGeometry(),
                 );

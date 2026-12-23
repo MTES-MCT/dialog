@@ -71,7 +71,26 @@ final class MapDraftsDataController
             $dto->displayHeavyGoodsVehicles,
         );
 
-        return $this->jsonResponse($locationsAsGeoJson);
+        if (!$dto->displayZfe) {
+            return $this->jsonResponse($locationsAsGeoJson);
+        }
+
+        // Les ZFE en brouillon s'affichent en périmètres, comme les ZFE publiées : leurs polygones
+        // rejoignent les tracés, dont ils se distinguent par leur propriété `zone`.
+        $zonesAsGeoJson = $this->locationRepository->findZfeZonesForMapAsGeoJSON(
+            $dto->displayPermanentRegulations,
+            $dto->displayTemporaryRegulations,
+            $dto->startDate,
+            $dto->endDate,
+            RegulationOrderRecordStatusEnum::DRAFT,
+            $organizationUuids,
+        );
+
+        $locations = json_decode($locationsAsGeoJson, true);
+        $zones = json_decode($zonesAsGeoJson, true);
+        $locations['features'] = [...$locations['features'], ...$zones['features']];
+
+        return $this->jsonResponse(json_encode($locations));
     }
 
     private function emptyResponse(): Response

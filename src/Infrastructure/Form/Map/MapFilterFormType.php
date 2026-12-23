@@ -73,6 +73,25 @@ final class MapFilterFormType extends AbstractType
                 ],
             )
             ->add(
+                'displayZfe',
+                CheckboxType::class,
+                options: [
+                    'label' => 'map.filter.zfe',
+                    'value' => 'yes',
+                    'required' => false,
+                ],
+            )
+            // Marqueur de présence du filtre « Zones » : une case décochée est absente de l'URL, il
+            // permet de la distinguer d'un lien créé avant l'existence du filtre (voir MapController).
+            ->add(
+                'zonesFilterActive',
+                HiddenType::class,
+                options: [
+                    'mapped' => false,
+                    'data' => '1',
+                ],
+            )
+            ->add(
                 'displayHeavyGoodsVehicles',
                 CheckboxType::class,
                 options: [
@@ -115,6 +134,7 @@ final class MapFilterFormType extends AbstractType
             MeasureTypeEnum::ALTERNATE_ROAD,
             MeasureTypeEnum::PARKING_PROHIBITED,
             MeasureTypeEnum::NO_OVERTAKING,
+            MeasureTypeEnum::ONE_WAY,
         ];
 
         $choices = [];

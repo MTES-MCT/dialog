@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\IntersectionGeocodingFailureException;
 use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\GeocoderInterface;
@@ -12,7 +13,6 @@ use App\Application\IntersectionGeocoderInterface;
 use App\Application\LaneSectionMakerInterface;
 use App\Application\LineSectionMakerInterface;
 use App\Domain\Geography\Coordinates;
-use App\Domain\Regulation\Enum\DirectionEnum;
 
 final class LaneSectionMaker implements LaneSectionMakerInterface
 {
@@ -38,7 +38,6 @@ final class LaneSectionMaker implements LaneSectionMakerInterface
         string $roadBanId,
         string $roadName,
         string $cityCode,
-        string $direction,
         ?Coordinates $fromCoords,
         ?string $fromHouseNumber,
         ?string $fromRoadBanId,
@@ -59,13 +58,10 @@ final class LaneSectionMaker implements LaneSectionMakerInterface
                     : $this->intersectionGeocoder->computeIntersection($roadBanId, $toRoadBanId);
             }
 
-            // NOTE : Rien à faire pour le cas A vers B, on mettra le fait qu'une seule direction est concernée comme métadonnée dans les exports DATEX / CIFS / etc.
-            if ($direction === DirectionEnum::B_TO_A->value) {
-                [$fromCoords, $toCoords] = [$toCoords, $fromCoords];
-            }
-
+            // La géométrie est toujours calculée de A vers B, quel que soit le sens de circulation :
+            // le sens reste une métadonnée (colonne direction) que les exports interprètent.
             return $this->lineSectionMaker->computeSection($fullLaneGeometry, $fromCoords, $toCoords);
-        } catch (IntersectionGeocodingFailureException $exc) {
+        } catch (IntersectionGeocodingFailureException|GeocodingUnavailableException $exc) {
             throw $exc;
         } catch (GeocodingFailureException $exc) {
             throw new LaneGeocodingFailureException(previous: $exc);

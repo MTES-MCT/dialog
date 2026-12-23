@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Regulation;
 
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 
@@ -21,6 +22,8 @@ class RegulationOrder
         private ?string $subject = null,
         private ?string $otherCategoryText = null,
         private ?RegulationOrderTemplate $regulationOrderTemplate = null,
+        // Lien vers la page d'information de la collectivité (arrêtés ZFE)
+        private ?string $websiteUrl = null,
     ) {
         $this->measures = new ArrayCollection();
     }
@@ -82,9 +85,19 @@ class RegulationOrder
         return $this->category === RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
     }
 
+    public function isZfe(): bool
+    {
+        return $this->subject === RegulationSubjectEnum::ZFE->value;
+    }
+
     public function getRegulationOrderTemplate(): ?RegulationOrderTemplate
     {
         return $this->regulationOrderTemplate;
+    }
+
+    public function getWebsiteUrl(): ?string
+    {
+        return $this->websiteUrl;
     }
 
     public function update(
@@ -94,6 +107,7 @@ class RegulationOrder
         ?string $subject = null,
         ?string $otherCategoryText = null,
         ?RegulationOrderTemplate $regulationOrderTemplate = null,
+        ?string $websiteUrl = null,
     ): void {
         $this->identifier = $identifier;
         $this->category = $category;
@@ -101,5 +115,6 @@ class RegulationOrder
         $this->subject = $subject;
         $this->otherCategoryText = $otherCategoryText;
         $this->regulationOrderTemplate = $regulationOrderTemplate;
+        $this->websiteUrl = $websiteUrl;
     }
 }

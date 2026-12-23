@@ -19,7 +19,11 @@ interface PolylineMakerInterface
      * Retourne les polylines CIFS ("lat lon lat lon ...") de la géométrie : une par groupe de tronçons connectés,
      * les tronçons disjoints donnant chacun leur propre polyline.
      *
+     * Avec $directed (emprise à sens unique, dont la géométrie est orientée de A vers B), aucun tronçon n'est
+     * parcouru à rebours : ceux qui ne s'enchaînent pas dans le sens du tracé (chaussées séparées, branche) donnent
+     * eux aussi chacun leur polyline.
+     *
      * @return string[]
      */
-    public function getPolylines(string $geometry): array;
+    public function getPolylines(string $geometry, bool $directed = false): array;
 }

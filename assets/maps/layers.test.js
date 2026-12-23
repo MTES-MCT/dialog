@@ -1,7 +1,7 @@
 // @ts-check
 
 import { describe, it, expect, vi } from 'vitest';
-import { addHouseNumbersLayer, addMeasureLineLayer, addReferencePointsLayer } from './layers';
+import { addHouseNumbersLayer, addMeasureLineLayer, addPerimeterOutlineLayer, addReferencePointsLayer } from './layers';
 
 /**
  * Minimal MapLibre map mock — only the methods exercised by the helpers.
@@ -263,3 +263,46 @@ describe('addReferencePointsLayer', () => {
     });
 });
 
+
+describe('addPerimeterOutlineLayer', () => {
+    const polygon = /** @type {import('geojson').Polygon} */ ({
+        type: 'Polygon',
+        coordinates: [[[2.3, 48.9], [2.4, 48.9], [2.4, 49], [2.3, 48.9]]],
+    });
+
+    it('ajoute le polygone du territoire comme source GeoJSON', () => {
+        const map = createMapMock();
+
+        addPerimeterOutlineLayer(/** @type {any} */ (map), {
+            sourceId: 'perimeter',
+            layerId: 'perimeter-outline',
+            data: polygon,
+        });
+
+        expect(map.addSource).toHaveBeenCalledWith('perimeter', {
+            type: 'geojson',
+            data: {
+                type: 'FeatureCollection',
+                features: [{ type: 'Feature', properties: {}, geometry: polygon }],
+            },
+        });
+    });
+
+    it('ne dessine que le contour, en pointillés, sans remplissage', () => {
+        const map = createMapMock();
+
+        addPerimeterOutlineLayer(/** @type {any} */ (map), {
+            sourceId: 'perimeter',
+            layerId: 'perimeter-outline',
+            data: polygon,
+        });
+
+        // Une seule couche, de type ligne : pas de couche de remplissage
+        expect(map.addLayer).toHaveBeenCalledTimes(1);
+        const layer = map.addLayer.mock.calls[0][0];
+        expect(layer.id).toBe('perimeter-outline');
+        expect(layer.type).toBe('line');
+        expect(layer.source).toBe('perimeter');
+        expect(layer.paint['line-dasharray']).toEqual([3, 2]);
+    });
+});

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Application\Regulation\View;
 use App\Application\Regulation\View\DatexVehicleConditionView;
 use App\Domain\Regulation\Enum\CritairEnum;
 use App\Domain\Regulation\Enum\VehicleTypeEnum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DatexVehicleConditionViewTest extends TestCase
@@ -57,9 +58,7 @@ final class DatexVehicleConditionViewTest extends TestCase
         $this->assertFalse($view->isOther);
     }
 
-    /**
-     * @dataProvider provideVehicleUsages
-     */
+    #[DataProvider('provideVehicleUsages')]
     public function testVehicleUsages(string $vehicleType): void
     {
         $view = new DatexVehicleConditionView($vehicleType, isExempted: true);
@@ -101,6 +100,44 @@ final class DatexVehicleConditionViewTest extends TestCase
         $this->assertNull($view->accessConditionType);
         $this->assertFalse($view->isOther);
         $this->assertTrue($view->isExempted);
+    }
+
+    public function testZfeVehicleCategories(): void
+    {
+        // Leurs valeurs sont celles du VehicleTypeEnum de DATEX II : elles sont exposées telles quelles
+        foreach ([
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
+        ] as $category) {
+            $view = new DatexVehicleConditionView($category->value);
+
+            $this->assertSame($category->value, $view->type);
+            $this->assertNull($view->vehicleUsage);
+            $this->assertFalse($view->isOther);
+        }
+    }
+
+    public function testZfeExemptions(): void
+    {
+        $military = new DatexVehicleConditionView(VehicleTypeEnum::MILITARY->value, isExempted: true);
+        $this->assertSame('military', $military->vehicleUsage);
+        $this->assertNull($military->type);
+
+        $disabled = new DatexVehicleConditionView(VehicleTypeEnum::DISABLED_WITH_PERMIT->value, isExempted: true);
+        $this->assertSame('disabledWithPermit', $disabled->driverCharacteristic);
+        $this->assertNull($disabled->type);
+
+        // Sans équivalent DATEX II : exposés en texte libre, comme le type « Autres »
+        $publicTransport = new DatexVehicleConditionView(VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT->value, isExempted: true);
+        $this->assertTrue($publicTransport->isOther);
+        $this->assertSame('Transports en commun à faibles émissions', $publicTransport->otherTypeText);
+        $this->assertNull($publicTransport->type);
+
+        $zfePass = new DatexVehicleConditionView(VehicleTypeEnum::ZFE_PASS->value, isExempted: true);
+        $this->assertTrue($zfePass->isOther);
+        $this->assertSame('Pass ZFE', $zfePass->otherTypeText);
     }
 
     public function testCritair(): void

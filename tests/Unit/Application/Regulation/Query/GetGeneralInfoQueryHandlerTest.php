@@ -44,6 +44,7 @@ final class GetGeneralInfoQueryHandlerTest extends TestCase
             title: 'title 1',
             startDate: new \DateTimeImmutable($startDate),
             endDate: new \DateTimeImmutable($endDate),
+            websiteUrl: 'https://www.exemple.fr/zfe',
         );
 
         $repository = $this->createMock(RegulationOrderRecordRepositoryInterface::class);
@@ -64,6 +65,7 @@ final class GetGeneralInfoQueryHandlerTest extends TestCase
                 'subject' => $generalInfo->subject,
                 'otherCategoryText' => $generalInfo->otherCategoryText,
                 'title' => $generalInfo->title,
+                'websiteUrl' => $generalInfo->websiteUrl,
                 'overallStartDate' => $startDate,
                 'overallEndDate' => $endDate,
                 'organizationAddress' => $generalInfo->organizationAddress->address,

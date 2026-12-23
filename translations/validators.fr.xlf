@@ -10,9 +10,17 @@
                 <source>geojson.error.invalid_geometry</source>
                 <target>Cette valeur doit être une géométrie GeoJSON valide (LineString, Polygon, etc). Les objets Feature et FeatureCollection ne sont pas acceptés. Vous pouvez vous aider d'un validateur tel que https://geojson.io.</target>
             </trans-unit>
+            <trans-unit id="geojson.error.invalid_geometry_type">
+                <source>geojson.error.invalid_geometry_type</source>
+                <target>Le type de géométrie GeoJSON n'est pas accepté ici. Types acceptés : {{ types }}.</target>
+            </trans-unit>
             <trans-unit id="regulation.location.error.geocoding_failed">
                 <source>regulation.location.error.geocoding_failed</source>
                 <target>Cette adresse n’est pas reconnue. Vérifier le nom de la voie, et les numéros de début et fin.</target>
+            </trans-unit>
+            <trans-unit id="regulation.location.error.geocoding_unavailable">
+                <source>regulation.location.error.geocoding_unavailable</source>
+                <target>Le service de géolocalisation est momentanément indisponible. Veuillez réessayer dans quelques instants.</target>
             </trans-unit>
             <trans-unit id="regulation.storage.error.file_or_url_required">
                 <source>regulation.storage.error.file_or_url_required</source>
@@ -62,6 +70,34 @@
                 <source>regulation.general_info.error.identifier</source>
                 <target>Un arrêté avec l'identifiant "%identifier%" existe déjà. Veuillez saisir un autre identifiant.</target>
             </trans-unit>
+            <trans-unit id="regulation.general_info.error.zfe_must_be_temporary">
+                <source>regulation.general_info.error.zfe_must_be_temporary</source>
+                <target>Les arrêtés ZFE sont obligatoirement temporaires.</target>
+            </trans-unit>
+            <trans-unit id="measure.error.zfe_type">
+                <source>measure.error.zfe_type</source>
+                <target>Un arrêté ZFE ne peut porter que sur une circulation interdite ou un stationnement interdit.</target>
+            </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_all_vehicles">
+                <source>measure.vehicle_set.error.zfe_all_vehicles</source>
+                <target>Un arrêté ZFE doit préciser les véhicules concernés.</target>
+            </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_critair_required">
+                <source>measure.vehicle_set.error.zfe_critair_required</source>
+                <target>Un arrêté ZFE doit préciser les catégories Crit'Air concernées.</target>
+            </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_restricted_types">
+                <source>measure.vehicle_set.error.zfe_restricted_types</source>
+                <target>Un arrêté ZFE ne peut viser que des catégories Crit'Air et des catégories de véhicules.</target>
+            </trans-unit>
+            <trans-unit id="measure.vehicle_set.error.zfe_exempted_types">
+                <source>measure.vehicle_set.error.zfe_exempted_types</source>
+                <target>Un arrêté ZFE n'admet que les dérogations prévues pour les ZFE. Décrivez les autres dans « Autres ».</target>
+            </trans-unit>
+            <trans-unit id="measure.locations.error.zfe_road_type">
+                <source>measure.locations.error.zfe_road_type</source>
+                <target>Un arrêté ZFE s'applique à une ville entière ou à une zone.</target>
+            </trans-unit>
             <trans-unit id="measure.periods.error.not_blank">
                 <source>measure.periods.error.not_blank</source>
                 <target>Veuillez définir au moins une période d'application.</target>
@@ -69,6 +105,10 @@
             <trans-unit id="measure.locations.error.not_blank">
                 <source>measure.locations.error.not_blank</source>
                 <target>Veuillez définir une ou plusieurs localisations.</target>
+            </trans-unit>
+            <trans-unit id="measure.locations.error.one_way_direction">
+                <source>measure.locations.error.one_way_direction</source>
+                <target>Un sens unique ne s'applique que dans un sens : choisissez « A vers B » ou « B vers A ».</target>
             </trans-unit>
             <trans-unit id="regulation.vehicle_set.restricted_types.error.not_blank">
                 <source>regulation.vehicle_set.restricted_types.error.not_blank</source>

@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 # Un seul pipeline BD TOPO à la fois, quelle que soit la base cible : les geopackages
-# et le manifest sur S3 (bdtopo/*.gpkg, bdtopo/manifest.json) sont partagés entre cibles,
+# et le manifest sur S3 (bdtopo/<territoire>/*.gpkg, bdtopo/manifest.json) sont partagés entre cibles,
 # deux runs concurrents pourraient donc se marcher dessus.
 concurrency:
   group: bdtopo-update
@@ -56,7 +56,8 @@ env:
   S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
 
 jobs:
-  # Étape 1 : télécharge l'archive BD TOPO Express depuis l'IGN (~21 Go en 6 parties),
+  # Étape 1 : télécharge les archives BD TOPO Express depuis l'IGN : France métropolitaine
+  # (~21 Go en 6 parties) et territoires d'outre-mer (quelques dizaines de Mo chacun),
   # en extrait uniquement les geopackages des tables cibles et les uploade sur S3 avec
   # un manifest (millésime + chemins). L'import est volontairement ignoré ici.
   # Expose aussi la liste des tables (depuis le config) pour piloter la matrice d'import.
@@ -65,6 +66,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tables: ${{ steps.tables.outputs.tables }}
+      # Millésime lu dans le manifest S3, affiché dans la notification Tchap.
+      millesime: ${{ steps.geopackages.outputs.millesime }}
     steps:
       - uses: actions/checkout@v4
 
@@ -95,14 +98,15 @@ jobs:
         run: echo "tables=$(jq -c '[.tables[].name]' tools/bdtopo_update.config.json)" >> "$GITHUB_OUTPUT"
 
       - name: Prepare BD TOPO geopackages (download IGN + extract + upload S3)
+        id: geopackages
         run: >
           make ci_bdtopo_prepare
           BDTOPO_TARGET="${BDTOPO_TARGET}"
           SKIP_DOWNLOAD="${SKIP_DOWNLOAD}"
           KEEP_ARCHIVES="${KEEP_ARCHIVES}"
 
-  # Étape 2 : un job par table, en parallèle. Chaque job télécharge le geopackage de sa
-  # table depuis S3 sur le disque du runner, ouvre un tunnel vers la base cible et importe
+  # Étape 2 : un job par table, en parallèle. Chaque job télécharge les geopackages de sa
+  # table (un par territoire) depuis S3 sur le disque du runner, ouvre un tunnel vers la base cible et importe
   # cette seule table (ogr2ogr), sans recréer les index (--skip-migrate).
   # Si skip_import est coché, cette étape et finalize (qui en dépend) sont ignorées.
   import:
@@ -213,3 +217,63 @@ jobs:
           BIN_COMPOSER="composer"
           BIN_CONSOLE="php bin/console"
           BDTOPO_TARGET="${BDTOPO_TARGET}"
+
+  # Étape 4 : notifie le résultat global du pipeline sur Tchap, quelle que soit l'issue
+  # (succès, échec ou annulation). Le statut global et les étapes en échec sont calculés
+  # par app:bdtopo:notify à partir des résultats des jobs précédents.
+  notify:
+    needs: [prepare, import, finalize]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    env:
+      PREPARE_RESULT: ${{ needs.prepare.result }}
+      IMPORT_RESULT: ${{ needs.import.result }}
+      FINALIZE_RESULT: ${{ needs.finalize.result }}
+      SKIP_IMPORT: ${{ github.event.inputs.skip_import || 'false' }}
+      MILLESIME: ${{ needs.prepare.outputs.millesime }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        # Dépendance runtime de l'extension PHP GD.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxpm4
+
+      - name: Setup PHP with PECL extension
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd
+
+      - name: Get Composer Cache Directory
+        id: composer-cache
+        run: |
+          echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - uses: actions/cache@v3
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Init environment variables
+        run: |
+          echo "TCHAP_HOMESERVER_URL=${{ secrets.TCHAP_HOMESERVER_URL }}" >> .env.local
+          echo "TCHAP_ACCESS_TOKEN=${{ secrets.TCHAP_ACCESS_TOKEN }}" >> .env.local
+          echo "TCHAP_ROOM_ID=${{ secrets.TCHAP_ROOM_ID }}" >> .env.local
+
+      - name: Send Tchap notification
+        run: >
+          make ci_bdtopo_notify
+          BIN_COMPOSER="composer"
+          BIN_CONSOLE="php bin/console"
+          BDTOPO_TARGET="${BDTOPO_TARGET}"
+          PREPARE_RESULT="${PREPARE_RESULT}"
+          IMPORT_RESULT="${IMPORT_RESULT}"
+          FINALIZE_RESULT="${FINALIZE_RESULT}"
+          SKIP_IMPORT="${SKIP_IMPORT}"
+          MILLESIME="${MILLESIME}"
+          RUN_URL="${RUN_URL}"

@@ -103,6 +103,41 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
         $this->assertCount(1, $crawler->filter('turbo-stream[target="block_measure"] turbo-frame#block_measure form'));
     }
 
+    public function testEditSubjectToZfeRendersMeasureFormWithZfeChoices(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/_fragment/regulations/general_info/form/' . RegulationOrderRecordFixture::UUID_NO_LOCATIONS);
+        $this->assertResponseStatusCodeSame(200);
+
+        $saveButton = $crawler->selectButton('Valider');
+        $form = $saveButton->form();
+
+        // La nature reste « temporaire » : seul l'objet change
+        $values = $form->getPhpValues();
+        $values['general_info_form']['subject'] = RegulationSubjectEnum::ZFE->value;
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(200);
+
+        $streams = $crawler->filter('turbo-stream')->extract(['action', 'target']);
+        $this->assertEquals([
+            ['replace', 'block_general_info'],
+            ['update', 'regulation-detail'],
+            ['replace', 'block_measure'],
+            ['replace', 'block_website_url'],
+            ['update', 'block_publication'],
+        ], $streams);
+
+        // Le bloc « Site de la collectivité » apparaît avec l'objet ZFE
+        $this->assertSame('Site de la collectivité', $crawler->filter('turbo-stream[target="block_website_url"] h3')->text());
+
+        // Le formulaire d'ajout de mesure est re-rendu avec les seuls types de restriction d'une ZFE
+        $this->assertSame(
+            ['', 'noEntry', 'parkingProhibited'],
+            $crawler->filter('turbo-stream[target="block_measure"] select[name="measure_form[type]"] > option')->extract(['value']),
+        );
+    }
+
     public function testEditWithAnAlreadyExistingIdentifier(): void
     {
         $client = $this->login();

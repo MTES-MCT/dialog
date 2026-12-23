@@ -2,6 +2,7 @@
 
 {% block head_javascript %}
     {{ parent() }}
+    <meta name="turbo-prefetch" content="false">
     {{ encore_entry_script_tags('app') }}
 {% endblock %}
 

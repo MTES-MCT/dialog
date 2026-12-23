@@ -105,6 +105,7 @@
                         mapPos="[2.725, 47.16]"
                         mapZoom="5"
                         tilesUrl="{{ tilesUrlTemplate }}"
+                        zonesUrl="{{ path('app_carto_zones_data') }}"
                         {% if initialBbox %}initialBbox="{{ initialBbox|json_encode }}"{% endif %}
                         locationPopupUrl="{{ path('fragment_map_location') }}"
                     >

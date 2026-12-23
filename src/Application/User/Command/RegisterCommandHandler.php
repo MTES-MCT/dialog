@@ -6,11 +6,16 @@ namespace App\Application\User\Command;
 
 use App\Application\CommandBusInterface;
 use App\Application\DateUtilsInterface;
+use App\Application\Exception\EmailSendingException;
 use App\Application\IdFactoryInterface;
+use App\Application\MailerInterface;
 use App\Application\Organization\Command\GetOrCreateOrganizationBySiretCommand;
 use App\Application\Organization\View\GetOrCreateOrganizationView;
 use App\Application\PasswordHasherInterface;
 use App\Application\StringUtilsInterface;
+use App\Domain\Anct\Repository\TerritoryContactRepositoryInterface;
+use App\Domain\Mail;
+use App\Domain\User\Enum\UserAccountStatusEnum;
 use App\Domain\User\Enum\UserRolesEnum;
 use App\Domain\User\Exception\UserAlreadyRegisteredException;
 use App\Domain\User\OrganizationUser;
@@ -31,6 +36,9 @@ final class RegisterCommandHandler
         private StringUtilsInterface $stringUtils,
         private PasswordHasherInterface $passwordHasher,
         private CommandBusInterface $commandBus,
+        private TerritoryContactRepositoryInterface $territoryContactRepository,
+        private MailerInterface $mailer,
+        private string $emailSupport,
     ) {
     }
 
@@ -46,14 +54,26 @@ final class RegisterCommandHandler
         /** @var GetOrCreateOrganizationView $organizationView */
         $organizationView = $this->commandBus->handle(new GetOrCreateOrganizationBySiretCommand($command->organizationSiret));
         $organization = $organizationView->organization;
-        $isOwner = !$organizationView->hasOrganizationUsers;
+        $isWhitelisted = $this->territoryContactRepository->isWhitelisted($command->organizationSiret, $email);
+        $accountStatus = $isWhitelisted
+            ? UserAccountStatusEnum::VALIDATED->value
+            : UserAccountStatusEnum::PENDING->value;
+
+        if (!$isWhitelisted) {
+            $this->sendNotificationEmailForValidation($command);
+        }
+
+        // Pending accounts become owner only once validated (see SetUserAccountStatusCommandHandler).
+        $isOwner = $isWhitelisted
+            && (!$organizationView->hasOrganizationUsers || 0 === $this->organizationUserRepository->countOwnersByOrganizationUuid($organization->getUuid()));
 
         $now = $this->dateUtils->getNow();
         $user = (new User($this->idFactory->make()))
             ->setFullName($command->fullName)
             ->setEmail($email)
             ->setRoles([UserRolesEnum::ROLE_USER->value])
-            ->setRegistrationDate($now);
+            ->setRegistrationDate($now)
+            ->setAccountStatus($accountStatus);
 
         $passwordUser = new PasswordUser(
             uuid: $this->idFactory->make(),
@@ -73,5 +93,24 @@ final class RegisterCommandHandler
         $this->organizationUserRepository->add($organizationUser);
 
         return $user;
+    }
+
+    private function sendNotificationEmailForValidation(RegisterCommand $command): void
+    {
+        try {
+            $this->mailer->send(new Mail(
+                from: $command->email,
+                address: $this->emailSupport,
+                subject: 'registration.email.new_user_for_registration_notification.subject',
+                template: 'email/user/new_user_for_registration_notification.html.twig',
+                payload: [
+                    'fullName' => $command->fullName,
+                    'contactEmail' => $command->email,
+                ],
+                subjectParams: ['%email%' => $command->email],
+            ));
+        } catch (\Exception $e) {
+            throw new EmailSendingException('Failed to send feedback by email : ' . $e->getMessage());
+        }
     }
 }

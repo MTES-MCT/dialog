@@ -1,1 +1,468 @@
 {% extends '@EasyAdmin/page/content.html.twig' %}
+
+{#
+    Libellés en dur, comme le reste du back-office. Seuls les libellés d'énumérations passent par les traductions.
+
+    Pas d'attribut `style` ici : la CSP des pages EasyAdmin porte un nonce, ce qui bloque les styles en ligne.
+    Les barres sont donc des <svg> vides, dimensionnés par leurs attributs `width` et `height` et colorés par la feuille de styles.
+#}
+
+{# Feuille de styles et classe de <body> propres à cette page : le reste du back-office n'est pas touché #}
+{% block head_stylesheets %}
+    {{ parent() }}
+    {{ encore_entry_link_tags('admin') }}
+{% endblock %}
+
+{% block body_class 'page-content app-admin-dashboard' %}
+
+{% block content_title %}Tableau de bord{% endblock %}
+
+{# Part entière de `count` dans `total`, sans division par zéro. #}
+{% macro percent(count, total) -%}
+    {{ total > 0 ? (count / total * 100)|round : 0 }}
+{%- endmacro %}
+
+{#
+    Répartition en barres horizontales.
+    `rows` : tableau « valeur => nombre » trié par nombre décroissant.
+    `labels` : libellés prioritaires ; à défaut, traduction de `label_prefix ~ valeur`.
+    `total` : dénominateur des pourcentages (par défaut, la somme des nombres).
+    `unit` : si la valeur est un nombre, unité affichée après lui (« 3.5 » devient « 3,5 t »).
+    `limit` : nombre de lignes affichées d'emblée ; les suivantes sont repliées dans un bloc à déplier.
+#}
+{% macro breakdown(rows, label_prefix = null, labels = {}, total = null, unit = null, limit = null) %}
+    {% set total = total ?? rows|reduce((carry, count) => carry + count, 0) %}
+    {% set highest = rows is empty ? 0 : max(rows) %}
+    {% if rows is empty %}
+        <p class="app-stats__empty">Aucune donnée pour le moment.</p>
+    {% else %}
+        {% set folded = limit and rows|length > limit ? rows|slice(limit, null, true) : [] %}
+        <ul class="app-stats-bars">
+            {% for item, count in rows %}
+                {% set share = total > 0 ? count / total * 100 : 0 %}
+                {% if folded is not empty and loop.index0 == limit %}
+                    {# Fin des lignes affichées d'emblée : les suivantes vont dans le bloc à déplier #}
+                    </ul>
+                    <details class="app-stats-more">
+                        <summary class="app-stats-more__summary">{{ folded|length }} autres valeurs, {{ folded|reduce((carry, count) => carry + count, 0)|number_format(0, ',', ' ') }} au total</summary>
+                        <ul class="app-stats-bars">
+                {% endif %}
+                <li class="app-stats-bars__row">
+                    <span>{{ labels[item] ?? (unit ? item|replace({'.': ','}) ~ ' ' ~ unit : (label_prefix ? (label_prefix ~ item)|trans : item)) }}</span>
+                    <span class="app-stats-bars__value">
+                        <strong>{{ count|number_format(0, ',', ' ') }}</strong>
+                        <span class="app-stats-bars__share">· {{ share > 0 and share < 0.05 ? '< 0,1' : (share < 10 ? share|number_format(1, ',', ' ') : share|round) }} %</span>
+                    </span>
+                    <svg class="app-stats-bars__bar" width="{{ (count / highest * 100)|round(1) }}%" height="8" aria-hidden="true"></svg>
+                </li>
+            {% endfor %}
+        </ul>
+        {% if folded is not empty %}
+            </details>
+        {% endif %}
+    {% endif %}
+{% endmacro %}
+
+{#
+    Histogramme mensuel empilé.
+    `months` : liste de { month: '2026-12', values: { série: nombre }, partial: mois incomplet }.
+    `series` : { série: { label, class } }, de la base de la pile vers le sommet.
+    La couleur suit la série, pas son rang : une série absente ne décale pas les autres.
+    L'année est rappelée sous la première colonne et sous chaque mois de janvier.
+    Sur une longue période, le graphique défile dans son enveloppe, calé sur les mois les plus récents.
+#}
+{% macro columns(months, series) %}
+    {% set month_names = {'01': 'janv.', '02': 'févr.', '03': 'mars', '04': 'avr.', '05': 'mai', '06': 'juin', '07': 'juil.', '08': 'août', '09': 'sept.', '10': 'oct.', '11': 'nov.', '12': 'déc.'} %}
+    {% set highest = max(months|map(month => month.values|reduce((carry, value) => carry + value, 0))) %}
+    {% if series|length > 1 %}
+        <ul class="app-stats-legend">
+            {% for name, options in series %}
+                {% if series|length == 2 or months|reduce((carry, month) => carry + (month.values[name] ?? 0), 0) > 0 %}
+                    <li class="app-stats-legend__item"><span class="app-stats-legend__swatch {{ options.class }}"></span>{{ options.label }}</li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+    <div class="app-stats-chart__scroll">
+    <ol class="app-stats-chart">
+        {% for month in months %}
+            {% set month_total = month.values|reduce((carry, value) => carry + value, 0) %}
+            {% set details = [] %}
+            {% for name, options in series %}
+                {% set details = details|merge([options.label ~ ' : ' ~ (month.values[name] ?? 0)|number_format(0, ',', ' ')]) %}
+            {% endfor %}
+            <li class="app-stats-chart__column" title="{{ details|join(', ') }}">
+                <span class="app-stats-chart__total">{{ month_total >= 10000 ? (month_total / 1000)|number_format(1, ',', ' ') ~ ' k' : month_total|number_format(0, ',', ' ') }}</span>
+                {% for name, options in series|reverse(true) %}
+                    {% set value = month.values[name] ?? 0 %}
+                    {% if value > 0 %}
+                        <svg class="app-stats-chart__bar {{ options.class }}" width="24" height="{{ (value / highest * 160)|round }}" aria-hidden="true"></svg>
+                    {% endif %}
+                {% endfor %}
+                <span class="app-stats-chart__month">
+                    {{ month_names[month.month|slice(5, 2)] }}{{ month.partial ? '*' }}
+                    <span class="app-stats-chart__year">{{ loop.first or month.month|slice(5, 2) == '01' ? month.month|slice(0, 4) }}</span>
+                </span>
+            </li>
+        {% endfor %}
+    </ol>
+    </div>
+{% endmacro %}
+
+{% block main %}
+    {% set orders = stats.regulationOrders %}
+    {% set organizations = stats.organizations %}
+    {% set users = stats.users %}
+    {% set nb_orders = orders.published + orders.drafts %}
+    {% set nb_measures = stats.measureTypes|reduce((carry, count) => carry + count, 0) %}
+    {% set nb_heavy_goods_measures = stats.heavyweightMaxWeights|reduce((carry, count) => carry + count, 0) %}
+    {% set nb_api_calls = stats.apiUsage|reduce((carry, count) => carry + count, 0) %}
+    {# Séries des histogrammes : une couleur fixe par série #}
+    {% set total_series = {'total': {'label': 'Total', 'class': 'app-stats-color-1'}} %}
+    {% set category_series = {
+        'temporary': {'label': 'Temporaires', 'class': 'app-stats-color-1'},
+        'permanent': {'label': 'Permanents', 'class': 'app-stats-color-2'},
+    } %}
+    {#
+        Types d'appels enregistrés par ApiUsageRecorderSubscriber. La table n'en accepte que trois :
+        « datex » couvre toutes les lectures d'arrêtés, « web » tout le reste.
+    #}
+    {% set api_series = {
+        'datex': {'label': 'Lecture d\'arrêtés', 'class': 'app-stats-color-1'},
+        'cifs': {'label': 'CIFS (Waze)', 'class': 'app-stats-color-2'},
+        'web': {'label': 'Autres appels', 'class': 'app-stats-color-3'},
+    } %}
+    {% set api_labels = {
+        'datex': 'Lecture d\'arrêtés (DATEX II, JSON, CSV, recherche)',
+        'cifs': 'CIFS (Waze)',
+        'web': 'Autres appels (écriture d\'arrêtés, documentation, carte de la page Statistiques)',
+    } %}
+    {# Mini-histogramme de la première tuile : les douze derniers mois de la période, au plus #}
+    {% set spark_months = stats.byMonth.publications|slice(-12) %}
+    {% set spark_highest = max(spark_months|map(month => month.values|reduce((carry, value) => carry + value, 0))) %}
+    {% set organization_types = {'insee': 'Commune', 'epci': 'EPCI', 'departement': 'Département', 'region': 'Région'} %}
+    {#
+        Filtre par période. Les dates sont déjà dans le fuseau de l'utilisateur : `false` empêche Twig
+        de les convertir dans celui du serveur, ce qui décalerait d'un jour une date à minuit.
+    #}
+    {% set today = stats.date|date('Y-m-d', false) %}
+    {% set from = stats.since|date('Y-m-d', false) %}
+    {% set to = stats.until|date('Y-m-d', false) %}
+    {% set period = 'du ' ~ stats.since|date('d/m/Y', false) ~ ' au ' ~ stats.until|date('d/m/Y', false) %}
+    {% set year = stats.date|date('Y', false) %}
+    {% set presets = [
+        {'label': '30 jours', 'from': stats.date|date_modify('-30 days')|date('Y-m-d', false), 'to': today},
+        {'label': '90 jours', 'from': stats.date|date_modify('-90 days')|date('Y-m-d', false), 'to': today},
+        {'label': '12 mois', 'from': stats.date|date_modify('first day of this month')|date_modify('-11 months')|date('Y-m-d', false), 'to': today},
+        {'label': year, 'from': year ~ '-01-01', 'to': today},
+        {'label': year - 1, 'from': (year - 1) ~ '-01-01', 'to': (year - 1) ~ '-12-31'},
+    ] %}
+
+    <div class="app-stats">
+        <p class="app-stats__date">Données au {{ stats.date|date('d/m/Y', false) }}, hors organisation DiaLog.</p>
+
+        <form class="app-stats-filter" method="get" action="{{ path('app_admin') }}">
+            <div class="app-stats-filter__field">
+                <label class="app-stats-filter__label" for="stats-from">Période du</label>
+                <input class="form-control" type="date" id="stats-from" name="from" value="{{ from }}" max="{{ today }}" required>
+            </div>
+            <div class="app-stats-filter__field">
+                <label class="app-stats-filter__label" for="stats-to">au</label>
+                <input class="form-control" type="date" id="stats-to" name="to" value="{{ to }}" max="{{ today }}" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Appliquer</button>
+            <ul class="app-stats-filter__presets" aria-label="Périodes prédéfinies">
+                {% for preset in presets %}
+                    {% set active = preset.from == from and preset.to == to %}
+                    <li>
+                        <a class="app-stats-filter__preset{{ active ? ' app-stats-filter__preset--active' }}" href="{{ path('app_admin', {from: preset.from, to: preset.to}) }}"{% if active %} aria-current="true"{% endif %}>{{ preset.label }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+            <p class="app-stats-filter__hint">La période s'applique aux publications, aux inscriptions et aux appels à l'API. Les autres chiffres décrivent la situation à ce jour.</p>
+        </form>
+
+        <div class="app-stats__tiles">
+            <div class="app-stats-tile">
+                <span class="app-stats-tile__label">Arrêtés publiés</span>
+                <div class="app-stats-tile__row">
+                    <strong class="app-stats-tile__value">{{ orders.published|number_format(0, ',', ' ') }}</strong>
+                    {# Publications par mois sur la période, dernier mois en couleur #}
+                    <span class="app-stats-spark" aria-hidden="true">
+                        {% for month in spark_months %}
+                            {% set month_total = month.values|reduce((carry, value) => carry + value, 0) %}
+                            <svg class="app-stats-spark__bar{{ loop.last ? ' app-stats-spark__bar--current' }}" width="5" height="{{ spark_highest > 0 ? max(2, (month_total / spark_highest * 28)|round) : 2 }}"></svg>
+                        {% endfor %}
+                    </span>
+                </div>
+                <span class="app-stats-tile__detail" title="Les arrêtés importés ne sont pas comptés ici : recréés à chaque import, ils n'ont pas de date de publication fiable">+{{ orders.publishedInPeriod|number_format(0, ',', ' ') }} sur la période (saisie DiaLog)</span>
+            </div>
+            <div class="app-stats-tile">
+                <span class="app-stats-tile__label" title="Arrêtés publiés déjà commencés et, pour les temporaires, pas encore terminés">En vigueur aujourd'hui</span>
+                <strong class="app-stats-tile__value">{{ orders.inForce|number_format(0, ',', ' ') }}</strong>
+                <span class="app-stats-tile__detail">{{ _self.percent(orders.inForce, orders.published) }} % des arrêtés publiés</span>
+                <span class="app-stats-meter"><svg class="app-stats-meter__fill" width="{{ _self.percent(orders.inForce, orders.published) }}%" height="6" aria-hidden="true"></svg></span>
+            </div>
+            <div class="app-stats-tile">
+                <span class="app-stats-tile__label" title="Organisations ayant publié ou importé au moins un arrêté dans les 90 derniers jours">Organisations actives (90 j)</span>
+                <strong class="app-stats-tile__value">{{ organizations.active|number_format(0, ',', ' ') }}</strong>
+                <span class="app-stats-tile__detail">sur {{ organizations.total|number_format(0, ',', ' ') }} organisations inscrites</span>
+                <span class="app-stats-meter"><svg class="app-stats-meter__fill" width="{{ _self.percent(organizations.active, organizations.total) }}%" height="6" aria-hidden="true"></svg></span>
+            </div>
+            <div class="app-stats-tile">
+                <span class="app-stats-tile__label" title="Comptes ayant créé au moins un arrêté dans les 30 derniers jours, hors arrêtés intégrés automatiquement (API, imports)">Utilisateurs actifs (30 j)</span>
+                <strong class="app-stats-tile__value">{{ users.activeLast30Days|number_format(0, ',', ' ') }}</strong>
+                <span class="app-stats-tile__detail">sur {{ users.total|number_format(0, ',', ' ') }} comptes</span>
+                <span class="app-stats-meter"><svg class="app-stats-meter__fill" width="{{ _self.percent(users.activeLast30Days, users.total) }}%" height="6" aria-hidden="true"></svg></span>
+            </div>
+        </div>
+
+        <section class="app-stats__section">
+            <div>
+                <h2 class="app-stats__title">Évolution {{ period }}</h2>
+                <p class="app-stats-card__subtitle">* Mois que la période ne couvre pas en entier. L'évolution du nombre total d'arrêtés se lit sur la page de statistiques publique.</p>
+            </div>
+
+            <div class="app-stats__grid app-stats__grid--wide">
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Publications par mois</h3>
+                        <p class="app-stats-card__subtitle">Saisis dans DiaLog et publiés sur la période : {{ orders.publishedInPeriod|number_format(0, ',', ' ') }}. Les arrêtés importés, recréés à chaque import, ne sont pas datés.</p>
+                    </div>
+                    {{ _self.columns(stats.byMonth.publications, category_series) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Organisations inscrites</h3>
+                        <p class="app-stats-card__subtitle">+{{ stats.registrations.organizations|number_format(0, ',', ' ') }} sur la période. Cumul en fin de mois.</p>
+                    </div>
+                    {{ _self.columns(stats.byMonth.organizations, total_series) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Utilisateurs inscrits</h3>
+                        <p class="app-stats-card__subtitle">+{{ stats.registrations.users|number_format(0, ',', ' ') }} sur la période. Cumul en fin de mois.</p>
+                    </div>
+                    {{ _self.columns(stats.byMonth.users, total_series) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Appels à l'API par mois</h3>
+                        <p class="app-stats-card__subtitle">Appels réussis sur la période : {{ nb_api_calls|number_format(0, ',', ' ') }}</p>
+                    </div>
+                    {{ _self.columns(stats.byMonth.apiUsage, api_series) }}
+                </div>
+            </div>
+        </section>
+
+        <section class="app-stats__section">
+            <div>
+                <h2 class="app-stats__title">Arrêtés</h2>
+                <p class="app-stats-card__subtitle">Ensemble des arrêtés publiés à ce jour, quelle que soit la période choisie.</p>
+            </div>
+
+            <div class="app-stats__grid">
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Temporaires et permanents</h3>
+                        <p class="app-stats-card__subtitle">{{ orders.published|number_format(0, ',', ' ') }} arrêtés publiés</p>
+                    </div>
+                    <ul class="app-stats-bars">
+                        <li class="app-stats-bars__row">
+                            <span>Temporaires</span>
+                            <span class="app-stats-bars__value">
+                                <strong>{{ orders.temporary|number_format(0, ',', ' ') }}</strong>
+                                <span class="app-stats-bars__share">· {{ _self.percent(orders.temporary, orders.published) }} %</span>
+                            </span>
+                            <svg class="app-stats-bars__bar" width="{{ _self.percent(orders.temporary, orders.published) }}%" height="8" aria-hidden="true"></svg>
+                        </li>
+                        <li class="app-stats-bars__row">
+                            <span>Permanents</span>
+                            <span class="app-stats-bars__value">
+                                <strong>{{ orders.permanent|number_format(0, ',', ' ') }}</strong>
+                                <span class="app-stats-bars__share">· {{ _self.percent(orders.permanent, orders.published) }} %</span>
+                            </span>
+                            <svg class="app-stats-bars__bar app-stats-color-2" width="{{ _self.percent(orders.permanent, orders.published) }}%" height="8" aria-hidden="true"></svg>
+                        </li>
+                    </ul>
+                    <div class="app-stats-card__part">
+                        <div>
+                            <h3 class="app-stats-card__title">Statut de publication</h3>
+                            <p class="app-stats-card__subtitle">{{ nb_orders|number_format(0, ',', ' ') }} arrêtés saisis ou importés</p>
+                        </div>
+                        <ul class="app-stats-bars">
+                            <li class="app-stats-bars__row">
+                                <span>Publiés</span>
+                                <span class="app-stats-bars__value">
+                                    <strong>{{ orders.published|number_format(0, ',', ' ') }}</strong>
+                                    <span class="app-stats-bars__share">· {{ _self.percent(orders.published, nb_orders) }} %</span>
+                                </span>
+                                <svg class="app-stats-bars__bar app-stats-bars__bar--neutral" width="{{ _self.percent(orders.published, nb_orders) }}%" height="8" aria-hidden="true"></svg>
+                            </li>
+                            <li class="app-stats-bars__row">
+                                <span>Brouillons</span>
+                                <span class="app-stats-bars__value">
+                                    <strong>{{ orders.drafts|number_format(0, ',', ' ') }}</strong>
+                                    <span class="app-stats-bars__share">· {{ _self.percent(orders.drafts, nb_orders) }} %</span>
+                                </span>
+                                <svg class="app-stats-bars__bar app-stats-bars__bar--neutral" width="{{ _self.percent(orders.drafts, nb_orders) }}%" height="8" aria-hidden="true"></svg>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Par objet</h3>
+                        <p class="app-stats-card__subtitle">{{ orders.published|number_format(0, ',', ' ') }} arrêtés publiés</p>
+                    </div>
+                    {{ _self.breakdown(stats.subjects, 'regulation.subject.', {'unknown': 'Non renseigné'}) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Par type de restriction</h3>
+                        <p class="app-stats-card__subtitle">{{ nb_measures|number_format(0, ',', ' ') }} restrictions dans les arrêtés publiés</p>
+                    </div>
+                    {{ _self.breakdown(stats.measureTypes, 'regulation.measure.type.') }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Par type d'emprise</h3>
+                        <p class="app-stats-card__subtitle">Localisations des arrêtés publiés</p>
+                    </div>
+                    {{ _self.breakdown(stats.roadTypes, 'regulation.location.road.type.') }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Par source</h3>
+                        <p class="app-stats-card__subtitle">Saisie dans DiaLog ou import automatique</p>
+                    </div>
+                    {{ _self.breakdown(stats.sources, 'regulation.source.', {'dialog': 'Saisie dans DiaLog'}) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Véhicules concernés</h3>
+                        <p class="app-stats-card__subtitle">Part des {{ nb_measures|number_format(0, ',', ' ') }} restrictions ; une restriction peut viser plusieurs types</p>
+                    </div>
+                    {{ _self.breakdown(stats.vehicleTypes, 'regulation.vehicle_set.type.', {'all': 'Tous les véhicules', 'heavyGoodsVehicle': 'Poids lourds'}, nb_measures) }}
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Poids lourds : tonnage maximal (PTAC)</h3>
+                        <p class="app-stats-card__subtitle">{{ nb_heavy_goods_measures|number_format(0, ',', ' ') }} restrictions visant les poids lourds, classées par poids maximum autorisé. Les dix tonnages les plus fréquents sont affichés.</p>
+                    </div>
+                    {{ _self.breakdown(stats.heavyweightMaxWeights, null, {'unknown': 'Tonnage non précisé'}, null, 't', 10) }}
+                </div>
+            </div>
+        </section>
+
+        <section class="app-stats__section">
+            <div class="app-stats__section-header">
+                <h2 class="app-stats__title">Organisations</h2>
+                <a href="{{ path('app_admin', { crudAction: 'index', crudControllerFqcn: 'App\\Infrastructure\\Controller\\Admin\\OrganizationCrudController' }) }}">Voir toutes les organisations</a>
+            </div>
+
+            <div class="app-stats__split">
+                <div class="app-stats-card app-stats__split-main">
+                    <div>
+                        <h3 class="app-stats-card__title">Organisations les plus actives</h3>
+                        <p class="app-stats-card__subtitle">Classées par nombre d'arrêtés publiés</p>
+                    </div>
+                    <div class="app-stats-table__wrapper">
+                        <table class="app-stats-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Organisation</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col" class="app-stats-table__number">Utilisateurs</th>
+                                    <th scope="col" class="app-stats-table__number">Arrêtés publiés</th>
+                                    <th scope="col" class="app-stats-table__number" title="Arrêtés saisis dans DiaLog et publiés {{ period }}">Saisis sur<br> la période</th>
+                                    <th scope="col" class="app-stats-table__number">Dernière publication</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for organization in stats.mostActiveOrganizations %}
+                                    <tr>
+                                        <td><strong>{{ organization.name }}</strong></td>
+                                        <td>{{ organization_types[organization.codeType] ?? '–' }}</td>
+                                        <td class="app-stats-table__number">{{ organization.users|number_format(0, ',', ' ') }}</td>
+                                        <td class="app-stats-table__number">{{ organization.published|number_format(0, ',', ' ') }}</td>
+                                        <td class="app-stats-table__number">{{ organization.publishedInPeriod > 0 ? '+' }}{{ organization.publishedInPeriod|number_format(0, ',', ' ') }}</td>
+                                        <td class="app-stats-table__number">{{ organization.lastPublishedAt|date('d/m/Y') }}</td>
+                                    </tr>
+                                {% else %}
+                                    <tr>
+                                        <td colspan="6">Aucune organisation n'a encore publié d'arrêté.</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="app-stats-card app-stats__split-side">
+                    <div>
+                        <h3 class="app-stats-card__title">Activation des organisations</h3>
+                        <p class="app-stats-card__subtitle">Des inscrites aux actives</p>
+                    </div>
+                    {{ _self.breakdown({
+                        'Inscrites': organizations.total,
+                        'Au moins un arrêté créé': organizations.withRegulationOrder,
+                        'Au moins un arrêté publié': organizations.withPublishedRegulationOrder,
+                        'Publication dans les 90 jours': organizations.active,
+                    }, null, {}, organizations.total) }}
+                    <div class="app-stats-card__part">
+                        <h3 class="app-stats-card__title">Par type de collectivité</h3>
+                        {{ _self.breakdown(stats.organizationTypes, null, {'insee': 'Communes', 'epci': 'EPCI', 'departement': 'Départements', 'region': 'Régions', 'unknown': 'Sans code'}) }}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="app-stats__section">
+            <div class="app-stats__section-header">
+                <h2 class="app-stats__title">Utilisateurs et réutilisation</h2>
+                <a href="{{ path('app_admin', { crudAction: 'index', crudControllerFqcn: 'App\\Infrastructure\\Controller\\Admin\\UserCrudController' }) }}">Voir tous les utilisateurs</a>
+            </div>
+
+            <div class="app-stats__grid">
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Utilisateurs actifs</h3>
+                        <p class="app-stats-card__subtitle">Comptes ayant créé au moins un arrêté dans les 7, 30 ou 90 derniers jours, sur {{ users.total|number_format(0, ',', ' ') }} comptes. Les arrêtés intégrés automatiquement (API, imports) ne comptent pas.</p>
+                    </div>
+                    <dl class="app-stats-figures">
+                        <div class="app-stats-figures__item">
+                            <dt class="app-stats-figures__label">7 jours</dt>
+                            <dd class="app-stats-figures__value">{{ users.activeLast7Days|number_format(0, ',', ' ') }}</dd>
+                        </div>
+                        <div class="app-stats-figures__item">
+                            <dt class="app-stats-figures__label">30 jours</dt>
+                            <dd class="app-stats-figures__value">{{ users.activeLast30Days|number_format(0, ',', ' ') }}</dd>
+                        </div>
+                        <div class="app-stats-figures__item">
+                            <dt class="app-stats-figures__label">90 jours</dt>
+                            <dd class="app-stats-figures__value">{{ users.activeLast90Days|number_format(0, ',', ' ') }}</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <div class="app-stats-card">
+                    <div>
+                        <h3 class="app-stats-card__title">Appels à l'API</h3>
+                        <p class="app-stats-card__subtitle">Appels réussis {{ period }} : {{ nb_api_calls|number_format(0, ',', ' ') }}</p>
+                    </div>
+                    {{ _self.breakdown(stats.apiUsage, null, api_labels) }}
+                </div>
+            </div>
+        </section>
+    </div>
+{% endblock %}

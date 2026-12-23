@@ -19,6 +19,7 @@ L’authentification est requise pour les endpoints suivants :
 - DELETE `/api/regulations/{identifier}` (suppression d'un arrêté)
 - GET `/api/organization/identifiers` (récupération des identifiants déjà utilisés par votre organisation)
 - POST `/api/nearby-streets` (recherche de rues à proximité d'une géométrie)
+- POST `/api/locations/check` (vérification d'une localisation avant création d'un arrêté)
 
 Les exports (lecture) via GET (`/api/regulations/datex.xml`, `/api/regulations/cifs.xml` et `/api/stats`) restent publics et ne nécessitent pas d'authentification.
 
@@ -45,9 +46,10 @@ Ci-dessous, un récapitulatif des champs acceptés aujourd’hui:
 
 - `identifier` (string, max 60) — identifiant d’arrêté, ex: `F2025/001`
 - `category` (string) — catégorie de l’arrêté: `temporaryRegulation` | `permanentRegulation`
-- `subject` (string, nullable) — sujet: `roadMaintenance` | `incident` | `event` | `winterMaintenance` | `other`
+- `subject` (string, nullable) — sujet: `roadMaintenance` | `incident` | `event` | `winterMaintenance` | `zfe` | `permanentRegulation` | `other`. Voir « Arrêté de zone à faibles émissions (ZFE) » pour les contraintes propres à `zfe`.
 - `otherCategoryText` (string, nullable, max 100)
 - `title` (string, max 255)
+- `websiteUrl` (string, nullable, max 255) — lien vers la page d'information de la collectivité ; pris en compte uniquement si `subject` vaut `zfe`
 - `measures` (array<object>, nullable)
   - `type` (string) — enum: `alternateRoad` | `noEntry` | `speedLimitation` | `parkingProhibited`
   - `maxSpeed` (integer, nullable) — requis uniquement si `type = speedLimitation`
@@ -70,6 +72,7 @@ Ci-dessous, un récapitulatif des champs acceptés aujourd’hui:
   - `endTime` (string, date-time ISO, nullable) — requis si `isPermanent = false` ; à omettre si période permanente
   - `recurrenceType` (string) — enum: `everyDay` | `certainDays` — **obligatoire**
   - `isPermanent` (boolean, nullable) — **à mettre à `true` dans chaque période** pour un arrêté permanent (sans date de fin) ; si absent ou `false`, `endDate` et `endTime` sont requis
+  - `isPublicHolidaysExcluded` (boolean, nullable, défaut `false`) — exception « sauf jours fériés » : la période ne s'applique pas les jours fériés (jours fériés nationaux, plus le Vendredi saint et le 26 décembre pour les organisations de Moselle, du Bas-Rhin et du Haut-Rhin)
   - `dailyRange` (object, nullable)
     - `applicableDays` (string[], nullable) — enum: `monday` | `tuesday` | `wednesday` | `thursday` | `friday` | `saturday` | `sunday`
   - `timeSlots` (array<object>, nullable)
@@ -84,21 +87,23 @@ Ci-dessous, un récapitulatif des champs acceptés aujourd’hui:
       - `fromHouseNumber`, `fromRoadName` (string, nullable)
       - `toPointType` (string, nullable) - enum : `houseNumber` | `intersection`
       - `toHouseNumber`, `toRoadName` (string, nullable)
-      - `direction` (string, nullable) — enum: `BOTH` | `A_TO_B` | `B_TO_A`
+      - si un point de début est renseigné, un point de fin est obligatoire (et inversement) ; sans aucun des deux, toute la voie est prise
+      - `direction` (string, nullable) — enum: `BOTH` | `A_TO_B` | `B_TO_A`, relatif aux points de début (A) et de fin (B). Pour une voie entière (sans points), A est l'extrémité la plus à l'ouest de la voie et B l'extrémité opposée ; `BOTH` par défaut
     - `departmentalRoad` (object, nullable) — utilisé avec `roadType = departmentalRoad`
       - `administrator`, `roadNumber`, `fromDepartmentCode`, `fromPointNumber`, `toDepartmentCode`, `toPointNumber` (string, nullable)
-      - `fromAbscissa`, `toAbscissa` (integer, nullable)
-      - `fromSide`, `toSide` (string, nullable)
+      - `fromAbscissa`, `toAbscissa` (integer ≥ 0, nullable, 0 par défaut) — distance en mètres depuis le PR ; une abscisse qui dépasse la route est refusée (erreur 400)
+      - `fromSide`, `toSide` (string, obligatoires) — enum : `U` | `D` | `G`
       - `direction` (string, nullable) — enum: `BOTH` | `A_TO_B` | `B_TO_A`
     - `nationalRoad` (object, nullable) — utilisé avec `roadType = nationalRoad`
       - mêmes champs que `departmentalRoad`
     - `rawGeoJSON` (object, nullable) — utilisé avec `roadType = rawGeoJSON`
       - `label` (string, nullable)
       - `geometry` (string GeoJSON, nullable)
+      - `direction` (string, nullable) — enum: `BOTH` | `A_TO_B` | `B_TO_A`, relatif au tracé : A est le premier point de la géométrie, B le dernier ; `BOTH` par défaut
       - `exceptions` (array<object>, nullable) — voir « Exceptions » ci-dessous
     - `zone` (object, nullable) — utilisé avec `roadType = zone`
       - `label` (string, nullable)
-      - `geometry` (string GeoJSON, nullable) — polygone délimitant la zone ; les tronçons de rues couverts sont calculés automatiquement (une zone sans rue est refusée, erreur 400)
+      - `geometry` (string GeoJSON, nullable) — `Polygon` ou `MultiPolygon` délimitant la zone (autre type : erreur 422) ; les tronçons de rues couverts sont calculés automatiquement (une zone sans rue est refusée, erreur 400)
       - `exceptions` (array<object>, nullable) — voir « Exceptions » ci-dessous
     - `wholeCity` (object, nullable) — utilisé avec `roadType = wholeCity` : la restriction s'applique à toutes les voies de la commune
       - `cityCode` (string, nullable) — code INSEE de la commune
@@ -128,12 +133,12 @@ d'une exception) sont ignorées. Une exception incomplète est ignorée silencie
 - `measures[*].type` (MeasureTypeEnum): `alternateRoad`, `noEntry`, `speedLimitation`, `parkingProhibited`
 - `locations[*].roadType` (RoadTypeEnum): `lane`, `departmentalRoad`, `nationalRoad`, `rawGeoJSON`, `zone`, `wholeCity`
 - `exceptions[*].roadType` (RoadTypeEnum, sous-ensemble): `lane`, `departmentalRoad`, `nationalRoad`, `rawGeoJSON`, `zone`
-- `namedStreet.direction`, `departmentalRoad.direction`, `nationalRoad.direction` (DirectionEnum): `BOTH`, `A_TO_B`, `B_TO_A`
+- `namedStreet.direction`, `departmentalRoad.direction`, `nationalRoad.direction`, `rawGeoJSON.direction` (DirectionEnum): `BOTH`, `A_TO_B`, `B_TO_A`
 - `periods[*].recurrenceType`, `dailyRange.recurrenceType` (PeriodRecurrenceTypeEnum): `everyDay`, `certainDays`
 - `dailyRange.applicableDays` (ApplicableDayEnum): `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`
 - `vehicleSet.restrictedTypes` / `vehicleSet.exemptedTypes` (VehicleTypeEnum, sous-ensembles):
-  - Restreints possibles: `heavyGoodsVehicle`, `dimensions`, `critair`, `hazardousMaterials`, `other`
-  - Exemptés possibles: `commercial`, `emergencyServices`, `bicycle`, `pedestrians`, `taxi`, `carSharing`, `roadMaintenanceOrConstruction`, `cityLogistics`, `police`, `desserteLocale`, `localResident`, `other`
+  - Restreints possibles: `heavyGoodsVehicle`, `dimensions`, `critair`, `hazardousMaterials`, `passengerCar` (véhicules particuliers), `lightCommercialVehicle` (véhicules utilitaires légers), `bus` (autobus et autocars), `motorcycle` (2, 3, 4 roues à moteur), `other`
+  - Exemptés possibles: `commercial`, `emergencyServices`, `bicycle`, `pedestrians`, `taxi`, `carSharing`, `roadMaintenanceOrConstruction`, `cityLogistics`, `police`, `desserteLocale`, `localResident`, `military` (véhicules du ministère de la Défense), `lowEmissionPublicTransport` (transports en commun à faibles émissions), `disabledWithPermit` (titulaires de la carte mobilité inclusion stationnement), `zfePass` (Pass ZFE), `other`
 - `vehicleSet.critairTypes` (CritairEnum): `critair0` (ex. VE), `critair1`, `critair2`, `critair3`, `critair4`, `critair5`
 
 #### Exemple de requête (complet)
@@ -243,6 +248,21 @@ Restriction sur toute la commune, sauf une voie entière et une section de route
   ]
 }
 ```
+
+#### Arrêté de zone à faibles émissions (ZFE)
+
+Un arrêté dont le `subject` vaut `zfe` obéit à des contraintes supplémentaires. Une requête qui ne les respecte pas est refusée (`422`) :
+
+- `category` vaut obligatoirement `temporaryRegulation` ;
+- le `type` de chaque mesure vaut `noEntry` (circulation interdite) ou `parkingProhibited` (stationnement interdit) ;
+- le `roadType` de chaque localisation vaut `wholeCity` (ville entière) ou `zone` (périmètre tracé) ;
+- chaque mesure précise les catégories Crit'Air concernées : `vehicleSet.allVehicles` vaut `false`, `vehicleSet.restrictedTypes` contient `critair` et `vehicleSet.critairTypes` n'est pas vide ;
+- `vehicleSet.restrictedTypes` peut limiter la mesure à certaines catégories de véhicules : `passengerCar`, `lightCommercialVehicle`, `heavyGoodsVehicle` (avec `heavyweightMaxWeight`, `3.5` pour un poids-lourd), `bus`, `motorcycle`, `other`. Les types `dimensions` et `hazardousMaterials` sont refusés ;
+- `vehicleSet.exemptedTypes` n'admet que les dérogations propres aux ZFE : `military`, `emergencyServices` (véhicules d'intérêt général), `lowEmissionPublicTransport`, `disabledWithPermit`, `zfePass` et `other` (avec `otherExemptedTypeText`).
+
+Une mesure ZFE s'applique aux véhicules qui ont l'une des catégories Crit'Air indiquées **et**, si des catégories de véhicules sont précisées, appartiennent à l'une d'elles. L'export DATEX II l'exprime par un `ConditionSet` en `and` regroupant les deux listes.
+
+Le champ `websiteUrl` de l'arrêté permet d'indiquer la page d'information de la collectivité sur sa ZFE.
 
 #### Exemple : arrêté permanent (sans date de fin)
 
@@ -633,6 +653,74 @@ Erreurs possibles:
   "error": "Nearby streets query failed"
 }
 ```
+### Vérifier une localisation avant de créer un arrêté
+
+- Méthode: POST
+- URL: `/api/locations/check`
+- Authentification requise: oui (en-têtes `X-Client-Id`, `X-Client-Secret`)
+- Corps: JSON
+- Réponses: 200, 400, 401, 422
+
+Ce endpoint calcule et contrôle la géométrie d'une localisation exactement comme lors de la création d'un arrêté (`POST /api/regulations`), **sans rien enregistrer**. Il permet de connaître à l'avance les localisations qui seraient refusées, notamment celles situées hors du territoire de votre organisation (les limites géographiques des collectivités n'étant pas reproduites exactement).
+
+#### Schéma du corps JSON
+
+Une localisation, au même format qu'un élément de `measures[].locations` de `POST /api/regulations` (`roadType` + `namedStreet`, `departmentalRoad`, `nationalRoad`, `rawGeoJSON`, `zone` ou `wholeCity`).
+
+#### Exemple de requête
+
+```bash
+curl -X POST \
+  'https://dialog.beta.gouv.fr/api/locations/check' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Client-Id: VOTRE_CLIENT_ID' \
+  -H 'X-Client-Secret: VOTRE_CLIENT_SECRET' \
+  -d '{
+    "roadType": "lane",
+    "namedStreet": {
+      "cityCode": "60482",
+      "cityLabel": "Orry-La-Ville",
+      "roadName": "Rue de Sylvie",
+      "direction": "BOTH"
+    }
+  }'
+```
+
+#### Réponses
+
+- 200 Localisation acceptée (`geometry` contient la géométrie GeoJSON calculée)
+
+```json
+{
+  "accepted": true,
+  "geometry": {"type": "MultiLineString", "coordinates": [[[2.335, 48.913], [2.336, 48.914]]]}
+}
+```
+
+- 400 Localisation refusée (elle le serait aussi à la création de l'arrêté)
+
+```json
+{
+  "status": 400,
+  "accepted": false,
+  "reason": "organization_cannot_intervene_on_geometry",
+  "detail": "L'organisation \"Ma collectivité\" ne semble pas avoir les compétences pour intervenir sur ce linéaire de route. S'il s'agit d'une erreur, vous pouvez contacter le support DiaLog."
+}
+```
+
+Valeurs possibles de `reason` :
+- `organization_cannot_intervene_on_geometry` : la localisation est hors du territoire de l'organisation.
+- `geocoding_failed` : l'adresse n'est pas reconnue.
+- `lane_geocoding_failed` : la voie n'a pas pu être géolocalisée entre les points indiqués.
+- `intersection_not_found` : les deux rues indiquées ne se croisent pas.
+- `numbered_road_geocoding_failed` : la route n'a pas pu être géolocalisée entre les PR indiqués.
+- `abscissa_out_of_range` : l'abscisse n'est pas située sur la route (elle dépasse l'extrémité de la section de PR).
+- `zone_without_streets` : la zone dessinée (ou une zone en exception) ne contient aucune rue.
+
+- 401 Non authentifié / identifiants invalides
+
+- 422 Localisation incomplète ou mal formée (même format d'erreur que `POST /api/regulations`)
+
 ## Support
 
 Pour obtenir des identifiants d’accès ou signaler un problème, contactez l’équipe DiaLog.
@@ -683,6 +771,8 @@ curl -X GET 'https://dialog.beta.gouv.fr/api/regulations/datex.xml?includePerman
 
 - Le flux suit le standard DATEX II (schémas disponibles dans `docs/spec/datex2/`).
 - Le document XML contient l’ensemble des arrêtés publiés, prêts à être réutilisés.
+
+- Une période « sauf jours fériés » est exprimée par une `com:exceptionPeriod` contenant un `com:recurringSpecialDay` de type `publicHoliday`.
 
 #### Véhicules concernés et dérogations
 
@@ -765,9 +855,11 @@ Sans aucun filtre, l'export porte sur **toute la base publiée** (tous statuts c
 | `organisation` | Organisation émettrice. |
 | `lien_pdf` | Lien vers le document source (PDF) le cas échéant. |
 | `mesure_uuid` | UUID de la mesure. |
-| `type_restriction` | Type de restriction (`alternateRoad`, `noOvertaking`, `noEntry`, `speedLimitation`, `parkingProhibited`). |
+| `type_restriction` | Type de restriction (`alternateRoad`, `noOvertaking`, `noEntry`, `speedLimitation`, `parkingProhibited`, `oneWay`). |
 | `types_vehicules` | Types de véhicules concernés par la restriction (vide si tous les véhicules). |
 | `exceptions` | Types de véhicules exemptés de la restriction. |
+| `sauf_jours_feries` | `oui` si au moins une période de la mesure exclut les jours fériés, `non` sinon. |
+| `jours_feries_exclus` | Jours fériés exclus (`AAAA-MM-JJ`, séparés par des virgules), parmi les jours d'application des périodes de la mesure. Pour une période sans date de fin, limités aux 12 prochains mois. |
 | `emprise_uuid` | UUID de l'emprise. |
 | `emprise_type` | Type d'emprise (voie nommée, route numérotée, ville entière, zone…). |
 | `emprise_libelle` | Libellé lisible de l'emprise. |
@@ -816,8 +908,10 @@ Chaque incident identifie l'organisation émettrice de l'arrêté dans l'éléme
 
 #### Limitations
 
+- Le format CIFS ne permettant pas d'exprimer d'exceptions, une période « sauf jours fériés » est découpée en plusieurs incidents excluant chacun des jours fériés à venir. Le premier incident conserve l'identifiant habituel, les suivants sont suffixés par leur date de début (`:AAAAMMJJ`).
 - En raison des limites du format propriétaire CIFS (Waze), seules les interdictions de circulation temporaires s'appliquant à tous les véhicules sont exposées. Les autres cas (ex. zone 30, restrictions poids lourds, permanentes, etc.) ne sont pas inclus.
 - Une `<polyline>` CIFS décrit un seul tracé continu. Une emprise composée de plusieurs tronçons disjoints est donc exposée sous la forme d'un incident par tronçon, dont l'`id` est suffixé par le rang du tronçon (`:1`, `:2`, ...).
+- Pour un incident à sens unique (`ONE_DIRECTION`), l'ordre des points de la `<polyline>` donne le sens fermé : aucun tronçon n'y est parcouru à rebours. Les tronçons qui ne s'enchaînent pas dans ce sens (chaussées séparées, branche d'un carrefour) sont eux aussi exposés chacun dans son incident, avec le même suffixe.
 
 ### Géométries des organisations (statistiques)
 

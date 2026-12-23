@@ -51,6 +51,8 @@ final class LandingController
                 'displayPermanentRegulations' => 'yes',
                 'displayTemporaryRegulations' => 'yes',
                 'displayHeavyGoodsVehicles' => 'yes',
+                // Les ZFE s'affichent en périmètres, chargés par la carte à partir de ces mêmes filtres
+                'displayZfe' => 'yes',
                 'startDate' => $this->dateUtils->getNow()->format('Y-m-d'),
             ],
         ]);

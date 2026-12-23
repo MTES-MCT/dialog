@@ -51,7 +51,15 @@
     'forbidden-circle',
     'noovertake-circle',
     'noparking-circle',
-    'community'
+    'community',
+    'passenger-car',
+    'light-commercial-vehicle',
+    'bus',
+    'motorcycle',
+    'military',
+    'low-emission-public-transport',
+    'disabled-with-permit',
+    'zfe-pass'
 ) {
     .fr-icon-x-#{$extraIcon}::before {
         mask-image: url('../../../../public/images/icons/#{$extraIcon}.svg');

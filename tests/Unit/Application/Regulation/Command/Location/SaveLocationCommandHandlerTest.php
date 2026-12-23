@@ -20,6 +20,7 @@ use App\Application\Regulation\Command\Location\SaveRawGeoJSONCommand;
 use App\Application\Regulation\Command\Location\SaveWholeCityCommand;
 use App\Application\Regulation\Command\Location\SaveWholeCityExceptionCommand;
 use App\Application\Regulation\Command\Location\SaveZoneCommand;
+use App\Application\Regulation\LocationGeometryChecker;
 use App\Application\Regulation\Query\Location\GetNamedStreetGeometryQuery;
 use App\Application\Regulation\Query\Location\GetNumberedRoadGeometryQuery;
 use App\Application\Regulation\Query\Location\GetRawGeoJSONGeometryQuery;
@@ -38,6 +39,7 @@ use App\Domain\Regulation\RegulationOrderRecord;
 use App\Domain\Regulation\Repository\LocationRepositoryInterface;
 use App\Domain\Regulation\Specification\CanOrganizationInterveneOnGeometry;
 use App\Domain\User\Organization;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class SaveLocationCommandHandlerTest extends TestCase
@@ -59,7 +61,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
         $this->organization = $this->createMock(Organization::class);
     }
 
-    private function provideTestCreateNumberedRoad(): array
+    public static function provideTestCreateNumberedRoad(): array
     {
         return [
             ['roadType' => RoadTypeEnum::DEPARTMENTAL_ROAD->value],
@@ -67,9 +69,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider provideTestCreateNumberedRoad
-     */
+    #[DataProvider('provideTestCreateNumberedRoad')]
     public function testCreateNumberedRoad(string $roadType): void
     {
         $this->organization
@@ -124,7 +124,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -191,7 +191,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -246,7 +246,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -315,7 +315,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -387,7 +387,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -449,7 +449,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
         $command = new SaveLocationCommand();
         $command->measure = $measure;
@@ -523,7 +523,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             ->expects($matcher)
             ->method('handle')
             ->willReturnCallback(
-                fn ($command) => match ($matcher->getInvocationCount()) {
+                fn ($command) => match ($matcher->numberOfInvocations()) {
                     1 => $this->assertEquals($numberedRoadCommand, $command) ?: $location,
                     2 => $this->assertEquals(new DeleteNamedStreetCommand($namedStreet), $command),
                 },
@@ -534,7 +534,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
 
         $command = new SaveLocationCommand($location);
@@ -611,7 +611,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             ->expects($matcher)
             ->method('handle')
             ->willReturnCallback(
-                fn ($command) => match ($matcher->getInvocationCount()) {
+                fn ($command) => match ($matcher->numberOfInvocations()) {
                     1 => $this->assertEquals($namedStreetCommand, $command) ?: $location,
                     2 => $this->assertEquals(new DeleteNumberedRoadCommand($numberedRoad), $command),
                 },
@@ -622,7 +622,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
 
         $command = new SaveLocationCommand($location);
@@ -698,7 +698,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             ->expects($matcher)
             ->method('handle')
             ->willReturnCallback(
-                fn ($command) => match ($matcher->getInvocationCount()) {
+                fn ($command) => match ($matcher->numberOfInvocations()) {
                     1 => $this->assertEquals($namedStreetCommand, $command) ?: $location,
                     2 => $this->assertEquals(new DeleteRawGeoJSONCommand($rawGeoJSON), $command),
                 },
@@ -709,7 +709,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
 
         $command = new SaveLocationCommand($location);
@@ -790,7 +790,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
 
         $command = new SaveLocationCommand($location);
@@ -878,7 +878,7 @@ final class SaveLocationCommandHandlerTest extends TestCase
             $this->queryBus,
             $this->locationRepository,
             $this->idFactory,
-            $this->canOrganizationInterveneOnGeometry,
+            new LocationGeometryChecker($this->canOrganizationInterveneOnGeometry),
         );
 
         $this->assertSame($location, $handler($command));

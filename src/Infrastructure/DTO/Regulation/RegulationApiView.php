@@ -32,6 +32,7 @@ final readonly class RegulationApiView
         public ?\DateTimeInterface $startDate,
         public ?\DateTimeInterface $endDate,
         public ?string $documentUrl,
+        public ?string $websiteUrl,
         public OrganizationApiView $organization,
         public array $measures,
     ) {
@@ -53,6 +54,7 @@ final readonly class RegulationApiView
             startDate: $generalInfo->startDate,
             endDate: $generalInfo->endDate,
             documentUrl: $documentUrl,
+            websiteUrl: $generalInfo->websiteUrl,
             organization: new OrganizationApiView(
                 uuid: $generalInfo->organizationUuid,
                 name: $generalInfo->organizationName,
@@ -74,6 +76,7 @@ final readonly class RegulationApiView
             startDate: $view->startDate,
             endDate: $view->endDate,
             documentUrl: $view->documentUrl,
+            websiteUrl: $view->websiteUrl,
             organization: new OrganizationApiView(
                 uuid: $view->organizationUuid,
                 name: $view->organizationName,

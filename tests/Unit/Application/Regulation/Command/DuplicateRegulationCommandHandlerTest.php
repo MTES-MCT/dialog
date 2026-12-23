@@ -83,6 +83,11 @@ final class DuplicateRegulationCommandHandlerTest extends TestCase
             ->willReturn(null);
 
         $this->originalRegulationOrder
+            ->expects(self::once())
+            ->method('getWebsiteUrl')
+            ->willReturn('https://www.exemple.fr/zfe');
+
+        $this->originalRegulationOrder
             ->expects(self::exactly(2))
             ->method('getMeasures')
             ->willReturn([$measure1, $measure2]);
@@ -99,15 +104,31 @@ final class DuplicateRegulationCommandHandlerTest extends TestCase
         $generalInfoCommand->category = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
         $generalInfoCommand->organization = $originalOrganization;
         $generalInfoCommand->regulationOrderTemplateUuid = 'P67f7f275-51b2-4f7f-914a-45168a28d4c2';
+        $generalInfoCommand->websiteUrl = 'https://www.exemple.fr/zfe';
 
         $duplicateMeasureCommand1 = new DuplicateMeasureCommand($measure1, $duplicatedRegulationOrderRecord);
         $duplicateMeasureCommand2 = new DuplicateMeasureCommand($measure2, $duplicatedRegulationOrderRecord);
+        $matcher = self::exactly(3);
 
         $this->commandBus
-            ->expects(self::exactly(3))
-            ->method('handle')
-            ->withConsecutive([$generalInfoCommand], [$duplicateMeasureCommand1], [$duplicateMeasureCommand2])
-            ->willReturnOnConsecutiveCalls($duplicatedRegulationOrderRecord);
+            ->expects($matcher)
+            ->method('handle')->willReturnCallback(function (...$parameters) use ($matcher, $generalInfoCommand, $duplicateMeasureCommand1, $duplicateMeasureCommand2, $duplicatedRegulationOrderRecord) {
+                if ($matcher->numberOfInvocations() === 1) {
+                    $this->assertEquals($generalInfoCommand, $parameters[0]);
+
+                    return $duplicatedRegulationOrderRecord;
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    $this->assertEquals($duplicateMeasureCommand1, $parameters[0]);
+
+                    return;
+                }
+                if ($matcher->numberOfInvocations() === 3) {
+                    $this->assertEquals($duplicateMeasureCommand2, $parameters[0]);
+
+                    return;
+                }
+            });
 
         $handler = new DuplicateRegulationCommandHandler(
             $this->queryBus,

@@ -1,0 +1,514 @@
+/*
+ * Tableau de bord du back-office (EasyAdmin). Seule cette page est stylée ici : le reste du back-office
+ * garde le thème d'EasyAdmin.
+ *
+ * Textes et fonds reprennent les variables du thème EasyAdmin, pour suivre le mode sombre.
+ * Les barres sont des <svg> vides dimensionnés par leurs attributs : la CSP bloque les styles en ligne.
+ */
+
+/*
+ * Fond de page gris, sur lequel les cartes blanches se détachent. La classe est posée sur <body> par
+ * templates/admin/index.html.twig ; en mode sombre, le fond d'EasyAdmin est conservé.
+ */
+.app-admin-dashboard:not(.ea-dark-scheme) {
+    --body-bg: #f3f4f6;
+}
+
+.app-stats {
+    /* Bordure des cartes : dérivée de la couleur du texte, elle reste discrète en clair comme en sombre. */
+    --app-stats-border: color-mix(in srgb, var(--text-color) 12%, transparent);
+
+    /* Couleurs des séries, dans un ordre vérifié pour rester distinguables par les daltoniens */
+    --app-stats-color-1: #2a78d6;
+    --app-stats-color-2: #eb6834;
+    --app-stats-color-3: #1baf7a;
+    --app-stats-color-4: #eda100;
+    --app-stats-color-5: #e87ba4;
+    --app-stats-color-6: #008300;
+
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-bottom: 32px;
+    color: var(--text-color);
+}
+
+/* Classe posée par EasyAdmin sur <body> : absente des templates, elle est dans la safelist de PurgeCSS. */
+.ea-dark-scheme .app-stats {
+    --app-stats-color-1: #3987e5;
+    --app-stats-color-2: #d95926;
+    --app-stats-color-3: #199e70;
+    --app-stats-color-4: #c98500;
+    --app-stats-color-5: #d55181;
+}
+
+.app-stats__date,
+.app-stats__empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.app-stats__tiles,
+.app-stats__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.app-stats__tiles {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.app-stats__grid--wide {
+    grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+}
+
+.app-stats__section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.app-stats__section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.app-stats__title {
+    margin: 8px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.app-stats__split {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.app-stats__split-main {
+    flex: 2 1 520px;
+}
+
+.app-stats__split-side {
+    flex: 1 1 280px;
+}
+
+/* Filtre par période : champs de date et bouton d'EasyAdmin, raccourcis en pastilles */
+
+.app-stats-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+    padding: 14px 18px;
+    border: 1px solid var(--app-stats-border);
+    border-radius: 12px;
+    background: var(--content-bg);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.app-stats-filter__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.app-stats-filter__label {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.app-stats-filter__presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    list-style: none;
+}
+
+.app-stats-filter__preset {
+    display: inline-block;
+    padding: 5px 12px;
+    border: 1px solid var(--app-stats-border);
+    border-radius: 999px;
+    color: var(--text-color);
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.app-stats-filter__preset:hover {
+    border-color: var(--app-stats-color-1);
+    color: var(--text-color);
+}
+
+.app-stats-filter__preset--active {
+    border-color: var(--app-stats-color-1);
+    background: color-mix(in srgb, var(--app-stats-color-1) 14%, transparent);
+    font-weight: 600;
+}
+
+/* Sans cela, l'icône du calendrier reste sombre sur fond sombre. */
+.ea-dark-scheme .app-stats-filter__field {
+    color-scheme: dark;
+}
+
+.app-stats-filter__hint {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+/* Tuiles de chiffres clés et cartes */
+
+.app-stats-tile,
+.app-stats-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--app-stats-border);
+    border-radius: 12px;
+    background: var(--content-bg);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.app-stats-tile {
+    gap: 8px;
+    padding: 16px 18px;
+}
+
+.app-stats-tile__label {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.app-stats-tile__value {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.app-stats-tile__row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.app-stats-spark {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 28px;
+}
+
+.app-stats-spark__bar {
+    display: block;
+    flex: none;
+    border-radius: 2px 2px 0 0;
+    background: color-mix(in srgb, var(--text-color) 22%, transparent);
+}
+
+.app-stats-spark__bar--current {
+    background: var(--app-stats-color-1);
+}
+
+.app-stats-tile__detail {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.app-stats-meter {
+    display: block;
+    height: 6px;
+    margin-top: auto;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--app-stats-color-1) 22%, transparent);
+}
+
+.app-stats-meter__fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--app-stats-color-1);
+}
+
+.app-stats-card {
+    gap: 16px;
+    padding: 20px;
+}
+
+.app-stats-card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.app-stats-card__title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.app-stats-card__subtitle {
+    margin: 2px 0 0;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.app-stats-card__part {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--app-stats-border);
+}
+
+/* Répartition en barres horizontales */
+
+.app-stats-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.app-stats-bars__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    font-size: 13px;
+}
+
+.app-stats-bars__value {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.app-stats-bars__share {
+    color: var(--text-muted);
+}
+
+.app-stats-bars__bar {
+    display: block;
+    grid-column: 1 / -1;
+    height: 8px;
+    border-radius: 0 4px 4px 0;
+    background: var(--app-stats-color-1);
+}
+
+.app-stats-bars__bar--neutral {
+    background: var(--text-muted);
+}
+
+/* Suite d'une répartition longue, repliée par défaut (élément <details>) */
+
+.app-stats-more__summary {
+    color: var(--link-color);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.app-stats-more .app-stats-bars {
+    margin-top: 12px;
+}
+
+/* Histogramme des publications par mois */
+
+.app-stats-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    list-style: none;
+}
+
+.app-stats-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.app-stats-legend__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--app-stats-color-1);
+}
+
+/*
+ * Enveloppe du graphique, calée en bas de sa carte : les axes de deux graphiques voisins restent alignés,
+ * avec ou sans légende. Sur une longue période, le graphique y défile ; le sens inversé place d'emblée
+ * le défilement à droite, sur les mois les plus récents, sans changer l'ordre des colonnes.
+ */
+.app-stats-chart__scroll {
+    display: flex;
+    flex-direction: row-reverse;
+    margin: auto 0 0;
+    overflow-x: auto;
+}
+
+.app-stats-chart {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: flex-end;
+    min-height: 220px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Les colonnes se partagent la largeur de la carte, sans descendre sous 34 px : en deçà, les mois se toucheraient. */
+.app-stats-chart__column {
+    display: flex;
+    flex: 1 0 34px;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+}
+
+.app-stats-chart__total {
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.app-stats-chart__bar {
+    display: block;
+    flex: none;
+    width: 24px;
+    max-width: 70%;
+    background: var(--app-stats-color-1);
+}
+
+/* Sommet arrondi sur le segment le plus haut de la colonne. */
+.app-stats-chart__total + .app-stats-chart__bar {
+    border-radius: 4px 4px 0 0;
+}
+
+/* Deux pixels de fond entre les segments d'une même colonne. */
+.app-stats-chart__bar + .app-stats-chart__bar {
+    margin-top: 2px;
+}
+
+.app-stats-chart__month {
+    width: 100%;
+    padding-top: 6px;
+    border-top: 1px solid var(--app-stats-border);
+    color: var(--text-muted);
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Ligne de l'année, réservée sous chaque mois pour que les colonnes restent alignées. */
+.app-stats-chart__year {
+    display: block;
+    min-height: 16px;
+    font-weight: 600;
+}
+
+/* Tableau des organisations */
+
+.app-stats-table__wrapper {
+    overflow-x: auto;
+}
+
+.app-stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.app-stats-table th,
+.app-stats-table td {
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid var(--app-stats-border);
+    text-align: left;
+}
+
+.app-stats-table th {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.app-stats-table .app-stats-table__number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Chiffres côte à côte (utilisateurs actifs) */
+
+.app-stats-figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+}
+
+.app-stats-figures__item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.app-stats-figures__label {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.app-stats-figures__value {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+/* Couleur d'une série : s'applique aux barres, aux segments d'histogramme et aux pastilles de légende. */
+
+.app-stats-color-1 {
+    background: var(--app-stats-color-1);
+}
+
+.app-stats-color-2 {
+    background: var(--app-stats-color-2);
+}
+
+.app-stats-color-3 {
+    background: var(--app-stats-color-3);
+}
+
+.app-stats-color-4 {
+    background: var(--app-stats-color-4);
+}
+
+.app-stats-color-5 {
+    background: var(--app-stats-color-5);
+}
+
+.app-stats-color-6 {
+    background: var(--app-stats-color-6);
+}

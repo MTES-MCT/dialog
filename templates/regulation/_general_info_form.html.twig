@@ -27,18 +27,9 @@
                     }
                 ) }}
 
-                <div class="fr-fieldset" data-controller="form-reveal">
+                {# L'objet est saisi avant la nature : il permet le plus souvent de la déduire (subject-category) #}
+                <div class="fr-fieldset" data-controller="subject-category">
                     <div class="fr-fieldset__element">
-                        {{ form_row(form.category, {
-                            group_class: 'fr-select-group', widget_class: 'fr-select',
-                            attr: {
-                                'data-controller': 'condition',
-                                'data-condition-equals-value': 'temporaryRegulation',
-                                'data-action': 'change->condition#dispatchFromInputChange condition:yes->form-reveal#open condition:no->form-reveal#close',
-                            }
-                        }) }}
-                    </div>
-                    <div class="fr-fieldset__element" data-form-reveal-target="section" {% if form.category.vars.value == 'permanentRegulation' %}hidden{% endif %}>
                         <div data-controller="form-reveal">
                             {{ form_row(form.subject, {
                                 group_class: 'fr-select-group',
@@ -46,13 +37,21 @@
                                 attr: {
                                     'data-controller': 'condition',
                                     'data-condition-equals-value': 'other',
-                                    'data-action': 'change->condition#dispatchFromInputChange condition:yes->form-reveal#open condition:no->form-reveal#close',
+                                    'data-action': 'change->condition#dispatchFromInputChange condition:yes->form-reveal#open condition:no->form-reveal#close change->subject-category#sync',
                                 }
                             }) }}
                             <div id="otherCategoryText-output" data-form-reveal-target="section" {% if form.subject.vars.value != 'other' %}hidden{% endif %}>
                                 {{ form_row(form.otherCategoryText, { group_class: 'fr-input-group', widget_class: 'fr-input', attr: { 'data-form-reveal-target': 'form-control' } }) }}
                             </div>
                         </div>
+                    </div>
+                    <div class="fr-fieldset__element">
+                        {{ form_row(form.category, {
+                            group_class: 'fr-select-group', widget_class: 'fr-select',
+                            attr: {
+                                'data-subject-category-target': 'category',
+                            }
+                        }) }}
                     </div>
                     <div class="fr-fieldset__element">
                         {{ form_row(form.regulationOrderTemplateUuid, {

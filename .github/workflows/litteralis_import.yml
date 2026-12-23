@@ -17,6 +17,9 @@ on:
   schedule:
     - cron: '15 16 * * 1-5' # Voir https://crontab.guru/ : du lundi au vendredi à 16h15 GMT
 
+permissions:
+  contents: read
+
 jobs:
   import:
     runs-on: ubuntu-latest
@@ -64,7 +67,7 @@ jobs:
           echo "TCHAP_ROOM_ID=${{ secrets.TCHAP_ROOM_ID }}" >> .env.local
           echo "BDTOPO_2025_DATABASE_URL=${{ secrets.BDTOPO_2025_DATABASE_URL }}" >> .env.local
           echo "BDTOPO_2025_2_DATABASE_URL=${{ secrets.BDTOPO_2025_2_DATABASE_URL }}" >> .env.local
-          echo "BDTOPO_DATABASE_URL=${{ secrets.BDTOPO_2025_DATABASE_URL }}" >> .env
+          echo 'BDTOPO_DATABASE_URL=${{ vars.BDTOPO_DATABASE_URL }}' >> .env
           # Deal with JSON quotes
           printf "APP_LITTERALIS_ENABLED_ORGS='%s'\n" '${{ vars.APP_LITTERALIS_ENABLED_ORGS }}' >> .env.local
           printf "APP_LITTERALIS_COMMUNICATION_ENABLED_ORGS='%s'\n" '${{ vars.APP_LITTERALIS_COMMUNICATION_ENABLED_ORGS }}' >> .env.local
@@ -83,9 +86,24 @@ jobs:
 
       - name: Init organization environment variables
         run: |
-          ./tools/ci_litteralis_init_org_env_vars.py GHA_SECRETS "APP_LITTERALIS_ORG_*"
+          ./tools/ci_litteralis_init_org_env_vars.py "APP_LITTERALIS_ORG_*"
         env:
-          GHA_SECRETS: ${{ toJson(secrets) }}
+          APP_LITTERALIS_ORG_CORREZE_ID: ${{ secrets.APP_LITTERALIS_ORG_CORREZE_ID }}
+          APP_LITTERALIS_ORG_CORREZE_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_CORREZE_CREDENTIALS }}
+          APP_LITTERALIS_ORG_COTES_ARMOR_ID: ${{ secrets.APP_LITTERALIS_ORG_COTES_ARMOR_ID }}
+          APP_LITTERALIS_ORG_COTES_ARMOR_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_COTES_ARMOR_CREDENTIALS }}
+          APP_LITTERALIS_ORG_FOUGERES_ID: ${{ secrets.APP_LITTERALIS_ORG_FOUGERES_ID }}
+          APP_LITTERALIS_ORG_FOUGERES_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_FOUGERES_CREDENTIALS }}
+          APP_LITTERALIS_ORG_LONS_LE_SAUNIER_ID: ${{ secrets.APP_LITTERALIS_ORG_LONS_LE_SAUNIER_ID }}
+          APP_LITTERALIS_ORG_LONS_LE_SAUNIER_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_LONS_LE_SAUNIER_CREDENTIALS }}
+          APP_LITTERALIS_ORG_MANDELIEU_ID: ${{ secrets.APP_LITTERALIS_ORG_MANDELIEU_ID }}
+          APP_LITTERALIS_ORG_MANDELIEU_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_MANDELIEU_CREDENTIALS }}
+          APP_LITTERALIS_ORG_MEL_ID: ${{ secrets.APP_LITTERALIS_ORG_MEL_ID }}
+          APP_LITTERALIS_ORG_MEL_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_MEL_CREDENTIALS }}
+          APP_LITTERALIS_ORG_MONTPELLIER_ID: ${{ secrets.APP_LITTERALIS_ORG_MONTPELLIER_ID }}
+          APP_LITTERALIS_ORG_MONTPELLIER_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_MONTPELLIER_CREDENTIALS }}
+          APP_LITTERALIS_ORG_SAVOIE_ID: ${{ secrets.APP_LITTERALIS_ORG_SAVOIE_ID }}
+          APP_LITTERALIS_ORG_SAVOIE_CREDENTIALS: ${{ secrets.APP_LITTERALIS_ORG_SAVOIE_CREDENTIALS }}
 
       - name: Run import
         run: make ci_litteralis_import BIN_PHP="php" BIN_CONSOLE="php bin/console" BIN_COMPOSER="composer"

@@ -34,10 +34,15 @@ final class RegulationExportCsvGenerator implements RegulationExportCsvGenerator
         'type_restriction',
         'types_vehicules',
         'exceptions',
+        'sauf_jours_feries',
+        'jours_feries_exclus',
         'emprise_uuid',
         'emprise_type',
         'emprise_libelle',
         'geometrie',
+        'emprise_debut',
+        'emprise_fin',
+        'sens_circulation',
     ];
 
     public function __construct(
@@ -116,10 +121,15 @@ final class RegulationExportCsvGenerator implements RegulationExportCsvGenerator
             $this->translator->trans('regulation.measure.type.' . $row->measureType),
             $this->formatRestrictedTypes($row->vehicleSet),
             $this->formatExemptedTypes($row->vehicleSet),
+            $row->isPublicHolidaysExcluded ? 'oui' : 'non',
+            implode(', ', $row->excludedPublicHolidays),
             $row->locationUuid,
             $this->translator->trans('regulation.location.road.type.' . $row->locationType),
             $row->locationLabel,
             $row->geometry,
+            $row->locationStart,
+            $row->locationEnd,
+            $row->direction ? $this->translator->trans('regulation.location.direction.' . $row->direction) : '',
         ];
     }
 

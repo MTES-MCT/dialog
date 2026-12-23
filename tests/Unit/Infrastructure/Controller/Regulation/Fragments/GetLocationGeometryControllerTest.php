@@ -6,21 +6,23 @@ namespace App\Tests\Unit\Infrastructure\Controller\Regulation\Fragments;
 
 use App\Application\Exception\GeocodingAddressNotFoundException;
 use App\Application\LaneSectionMakerInterface;
+use App\Application\LineOrienterInterface;
 use App\Application\RoadGeocoderInterface;
 use App\Application\RoadSectionMakerInterface;
-use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Infrastructure\Controller\Regulation\Fragments\GetLocationGeometryController;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 final class GetLocationGeometryControllerTest extends TestCase
 {
     private RoadGeocoderInterface&MockObject $roadGeocoder;
     private LaneSectionMakerInterface&MockObject $laneSectionMaker;
     private RoadSectionMakerInterface&MockObject $roadSectionMaker;
+    private LineOrienterInterface&MockObject $lineOrienter;
     private LoggerInterface&MockObject $logger;
     private GetLocationGeometryController $controller;
 
@@ -29,12 +31,14 @@ final class GetLocationGeometryControllerTest extends TestCase
         $this->roadGeocoder = $this->createMock(RoadGeocoderInterface::class);
         $this->laneSectionMaker = $this->createMock(LaneSectionMakerInterface::class);
         $this->roadSectionMaker = $this->createMock(RoadSectionMakerInterface::class);
+        $this->lineOrienter = $this->createMock(LineOrienterInterface::class);
         $this->logger = $this->createMock(LoggerInterface::class);
 
         $this->controller = new GetLocationGeometryController(
             $this->roadGeocoder,
             $this->laneSectionMaker,
             $this->roadSectionMaker,
+            $this->lineOrienter,
             $this->logger,
         );
     }
@@ -60,10 +64,17 @@ final class GetLocationGeometryControllerTest extends TestCase
 
         $this->laneSectionMaker->expects(self::never())->method('computeSection');
 
+        // Voie entière : la géométrie complète est orientée de façon déterministe (A à l'ouest)
+        $this->lineOrienter
+            ->expects(self::once())
+            ->method('normalize')
+            ->with($geometry)
+            ->willReturn('normalized');
+
         $response = ($this->controller)(roadType: RoadTypeEnum::LANE, roadBanId: 'ban123');
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $this->assertSame($geometry, $response->getContent());
+        $this->assertSame('normalized', $response->getContent());
     }
 
     public function testLaneFullGeometryNoStartPoint(): void
@@ -77,6 +88,7 @@ final class GetLocationGeometryControllerTest extends TestCase
             ->willReturn($geometry);
 
         $this->laneSectionMaker->expects(self::never())->method('computeSection');
+        $this->lineOrienter->method('normalize')->willReturnArgument(0);
 
         $response = ($this->controller)(
             roadType: RoadTypeEnum::LANE,
@@ -98,6 +110,7 @@ final class GetLocationGeometryControllerTest extends TestCase
             ->willReturn($geometry);
 
         $this->laneSectionMaker->expects(self::never())->method('computeSection');
+        $this->lineOrienter->method('normalize')->willReturnArgument(0);
 
         $response = ($this->controller)(
             roadType: RoadTypeEnum::LANE,
@@ -127,7 +140,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 'ban123',
                 'Rue Test',
                 '59000',
-                DirectionEnum::BOTH->value,
                 null,
                 '5',
                 null,
@@ -169,7 +181,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 'ban123',
                 'Rue Test',
                 '59000',
-                DirectionEnum::BOTH->value,
                 null,
                 null,
                 'fromBan456',
@@ -387,7 +398,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 '35',  // toPointNumber
                 'U',
                 500,
-                DirectionEnum::BOTH->value,
             )
             ->willReturn($sectionGeometry);
 
@@ -433,7 +443,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 '200',  // toPointNumber
                 'G',
                 100,
-                'A_TO_B',
             )
             ->willReturn($sectionGeometry);
 
@@ -533,7 +542,7 @@ final class GetLocationGeometryControllerTest extends TestCase
 
     public function testUnsupportedRoadType(): void
     {
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\BadRequestHttpException::class);
+        $this->expectException(BadRequestHttpException::class);
 
         ($this->controller)(roadType: RoadTypeEnum::RAW_GEOJSON);
     }
@@ -556,7 +565,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 'ban123',
                 '',
                 '',
-                DirectionEnum::BOTH->value,
                 null,
                 '5',
                 null,
@@ -595,7 +603,6 @@ final class GetLocationGeometryControllerTest extends TestCase
                 'ban123',
                 '',
                 '',
-                'A_TO_B',
                 null,
                 '5',
                 null,

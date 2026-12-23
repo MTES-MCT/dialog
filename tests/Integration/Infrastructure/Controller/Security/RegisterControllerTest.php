@@ -29,8 +29,13 @@ final class RegisterControllerTest extends AbstractWebTestCase
         $client->submit($form);
         $this->assertResponseStatusCodeSame(303);
 
-        $this->assertEmailCount(1);
-        $email = $this->getMailerMessage();
+        $this->assertEmailCount(2);
+        $supportEmail = $this->getMailerMessage(0);
+        $this->assertEmailAddressContains($supportEmail, 'from', 'lucie@example.com');
+        $this->assertEmailAddressContains($supportEmail, 'to', 'support@dialog.beta.gouv.fr');
+        $this->assertEmailSubjectContains($supportEmail, 'Nouvel utilisateur à valider : lucie@example.com');
+        $this->assertEmailHtmlBodyContains($supportEmail, 'Un nouvel utilisateur a été créé et nécessite votre validation.');
+        $email = $this->getMailerMessage(1);
         $this->assertEmailHtmlBodyContains($email, 'Pour activer votre compte, veuillez valider votre adresse email en utilisant le bouton de confirmation ci-dessous :');
 
         $crawler = $client->followRedirect();

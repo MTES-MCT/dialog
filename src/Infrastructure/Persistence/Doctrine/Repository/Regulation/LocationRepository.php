@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Infrastructure\Persistence\Doctrine\Repository\Regulation;
 
 use App\Application\Organization\View\MapBboxView;
+use App\Domain\Condition\Period\PublicHolidayCalendar;
+use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Domain\Regulation\Location\Location;
 use App\Domain\Regulation\Repository\LocationRepositoryInterface;
@@ -17,8 +20,25 @@ use Doctrine\Persistence\ManagerRegistry;
 
 final class LocationRepository extends ServiceEntityRepository implements LocationRepositoryInterface
 {
+    private const PUBLIC_HOLIDAYS_OPEN_RANGE_YEARS = 20;
+
+    // Périmètre d'une ZFE « ville entière » : enveloppe concave des rues de la commune (0 = au plus
+    // près des rues, 1 = enveloppe convexe). À 0,3 l'enveloppe de Saint-Ouen-sur-Seine fait 4,37 km²
+    // pour 4,31 km² de superficie officielle, et se calcule en quelques dizaines de millisecondes.
+    private const WHOLE_CITY_PERIMETER_HULL_RATIO = 0.3;
+
+    // Sens de circulation d'une emprise pour la carte : A_TO_B ou B_TO_A, NULL en double sens ou
+    // sans sens (ville entière, zone). La géométrie est orientée de A vers B : la carte dessine
+    // des chevrons le long du tracé, retournés pour B_TO_A.
+    private const ONE_WAY_DIRECTION_SQL = 'NULLIF(COALESCE(ns.direction, nr.direction, rg.direction), \'BOTH\')';
+
+    private const DIRECTION_JOINS_SQL = 'LEFT JOIN named_street AS ns ON ns.location_uuid = l.uuid
+                LEFT JOIN numbered_road AS nr ON nr.location_uuid = l.uuid
+                LEFT JOIN raw_geojson AS rg ON rg.location_uuid = l.uuid';
+
     public function __construct(
         ManagerRegistry $registry,
+        private string $clientTimezone,
     ) {
         parent::__construct($registry, Location::class);
     }
@@ -103,11 +123,13 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     ) AS geometry,
                     m.type AS measure_type,
                     l.uuid AS location_uuid,
-                    ro.category AS regulation_category
+                    ro.category AS regulation_category,
+                    %s AS direction
                 FROM location AS l
                 INNER JOIN measure AS m ON m.uuid = l.measure_uuid
                 INNER JOIN regulation_order AS ro ON ro.uuid = m.regulation_order_uuid
                 INNER JOIN regulation_order_record AS roc ON ro.uuid = roc.regulation_order_uuid
+                %s
                 WHERE roc.status = :status
                 AND l.geometry IS NOT NULL
                 AND m.type IN (:measureTypes)
@@ -121,6 +143,86 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     WHEN \'noOvertaking\' THEN 5
                     ELSE 6
                 END
+                ',
+                self::ONE_WAY_DIRECTION_SQL,
+                self::DIRECTION_JOINS_SQL,
+                $regulationTypeWhereClause,
+                $measureDatesCondition,
+            ),
+            $parameters,
+            $types,
+        );
+
+        $features = [];
+
+        foreach ($rows as $row) {
+            $properties = [
+                'location_uuid' => $row['location_uuid'],
+                'measure_type' => $row['measure_type'],
+                'regulation_category' => $row['regulation_category'],
+            ];
+
+            if ($row['direction'] !== null) {
+                $properties['direction'] = $row['direction'];
+            }
+
+            $features[] = [
+                'type' => 'Feature',
+                'geometry' => json_decode($row['geometry']),
+                'properties' => $properties,
+            ];
+        }
+
+        return json_encode(['type' => 'FeatureCollection', 'features' => $features]);
+    }
+
+    public function findZfeZonesForMapAsGeoJSON(
+        bool $includePermanentRegulations = false,
+        bool $includeTemporaryRegulations = false,
+        ?\DateTimeInterface $startDate = null,
+        ?\DateTimeInterface $endDate = null,
+        RegulationOrderRecordStatusEnum $status = RegulationOrderRecordStatusEnum::PUBLISHED,
+        array $organizationUuids = [],
+    ): string {
+        [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types] = $this->buildMapFilterSql(
+            $includePermanentRegulations,
+            $includeTemporaryRegulations,
+            [],
+            $startDate,
+            $endDate,
+            $status,
+            $organizationUuids,
+            // Une ZFE qui vise entre autres les poids-lourds n'est pas une restriction propre aux poids-lourds
+            includeHeavyGoodsVehicles: true,
+            zfeZones: true,
+        );
+
+        // Les périmètres ne dépendent pas des types de restriction cochés
+        unset($parameters['measureTypes'], $types['measureTypes']);
+        $parameters['hullRatio'] = self::WHOLE_CITY_PERIMETER_HULL_RATIO;
+
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            \sprintf(
+                'SELECT
+                    ST_AsGeoJSON(
+                        ST_SimplifyPreserveTopology(
+                            -- Zone : le polygone dessiné. Ville entière : une enveloppe de ses rues.
+                            COALESCE(z.geometry, ST_ConcaveHull(l.geometry, :hullRatio)),
+                            -- Même seuil que pour les tracés (0.00001° ~= 1m)
+                            3 * 0.00001
+                        )
+                    ) AS geometry,
+                    l.uuid AS location_uuid
+                FROM location AS l
+                INNER JOIN measure AS m ON m.uuid = l.measure_uuid
+                INNER JOIN regulation_order AS ro ON ro.uuid = m.regulation_order_uuid
+                INNER JOIN regulation_order_record AS roc ON ro.uuid = roc.regulation_order_uuid
+                LEFT JOIN zone AS z ON z.location_uuid = l.uuid
+                WHERE roc.status = :status
+                AND l.geometry IS NOT NULL
+                %s
+                %s
+                ORDER BY l.uuid
                 ',
                 $regulationTypeWhereClause,
                 $measureDatesCondition,
@@ -137,8 +239,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                 'geometry' => json_decode($row['geometry']),
                 'properties' => [
                     'location_uuid' => $row['location_uuid'],
-                    'measure_type' => $row['measure_type'],
-                    'regulation_category' => $row['regulation_category'],
+                    'zone' => RegulationSubjectEnum::ZFE->value,
                 ],
             ];
         }
@@ -174,7 +275,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $measureDatesCondition,
         );
 
-        return $this->fetchRestrictionsMVT($z, $x, $y, $extraWhere, $parameters, $types);
+        return $this->fetchRestrictionsMVT($z, $x, $y, $extraWhere, $parameters, $types, tileFirst: $startDate || $endDate);
     }
 
     public function findRestrictionsAsMVTForRegulationOrderRecord(
@@ -200,6 +301,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         string $extraWhere,
         array $parameters,
         array $types,
+        bool $tileFirst = false,
     ): string {
         $parameters['z'] = $z;
         $parameters['x'] = $x;
@@ -217,6 +319,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     ST_TileEnvelope(:z, :x, :y) AS geom_3857,
                     ST_Transform(ST_TileEnvelope(:z, :x, :y), 4326) AS geom_4326
             ),
+            %s
             mvtgeom AS (
                 SELECT
                     ST_AsMVTGeom(
@@ -228,11 +331,13 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                     ) AS geom,
                     m.type AS measure_type,
                     l.uuid::text AS location_uuid,
-                    ro.category AS regulation_category
-                FROM bounds, location AS l
+                    ro.category AS regulation_category,
+                    %s AS direction
+                FROM bounds, %s AS l
                 INNER JOIN measure AS m ON m.uuid = l.measure_uuid
                 INNER JOIN regulation_order AS ro ON ro.uuid = m.regulation_order_uuid
                 INNER JOIN regulation_order_record AS roc ON ro.uuid = roc.regulation_order_uuid
+                %s
                 WHERE l.geometry IS NOT NULL
                 AND l.geometry && bounds.geom_4326
                 %s
@@ -240,6 +345,15 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             SELECT COALESCE(ST_AsMVT(mvtgeom.*, \'restrictions\', 4096, \'geom\'), \'\'::bytea) AS mvt
             FROM mvtgeom
             WHERE geom IS NOT NULL',
+            $tileFirst ? 'tile_location AS MATERIALIZED (
+                SELECT loc.*
+                FROM bounds, location AS loc
+                WHERE loc.geometry IS NOT NULL
+                AND loc.geometry && bounds.geom_4326
+            ),' : '',
+            self::ONE_WAY_DIRECTION_SQL,
+            $tileFirst ? 'tile_location' : 'location',
+            self::DIRECTION_JOINS_SQL,
             $extraWhere,
         );
 
@@ -269,6 +383,7 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
         RegulationOrderRecordStatusEnum $status,
         array $organizationUuids,
         bool $includeHeavyGoodsVehicles = true,
+        bool $zfeZones = false,
     ): array {
         $parameters = [
             'status' => $status->value,
@@ -299,17 +414,26 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             $types['organizationUuids'] = ArrayParameterType::STRING;
         }
 
+        // Les emprises « ville entière » et « zone » des arrêtés ZFE s'affichent sous forme de
+        // périmètres (findZfeZonesForMapAsGeoJSON) : elles sont écartées des tracés de rues, qu'elles
+        // rendraient illisibles (#2191). `subject` est nullable, d'où IS NOT DISTINCT FROM.
+        $parameters['zfeSubject'] = RegulationSubjectEnum::ZFE->value;
+        $parameters['zfeRoadTypes'] = array_column(RoadTypeEnum::zfeCases(), 'value');
+        $types['zfeRoadTypes'] = ArrayParameterType::STRING;
+        $regulationTypeWhereClause .= $zfeZones
+            ? ' AND ro.subject = :zfeSubject AND l.road_type IN (:zfeRoadTypes)'
+            : ' AND NOT (ro.subject IS NOT DISTINCT FROM :zfeSubject AND l.road_type IN (:zfeRoadTypes))';
+
         // Filtre "Types de véhicules" (#1523) : par défaut, on masque les restrictions spécifiques
         // aux poids-lourds pour qu'une ville couverte d'interdictions poids-lourds n'apparaisse pas
         // comme entièrement fermée. Une mesure cible les poids-lourds lorsque son vehicle_set
-        // restreint le type `heavyGoodsVehicle`. `restricted_types` est un tableau sérialisé PHP
-        // (type Doctrine `array`), stocké par ex. `a:1:{i:0;s:17:"heavyGoodsVehicle";}` — d'où le
-        // LIKE sur la valeur sérialisée entre guillemets.
+        // restreint le type `heavyGoodsVehicle`. `restricted_types` est une liste JSON
+        // (ex. `["heavyGoodsVehicle"]`), d'où le test d'inclusion via l'opérateur jsonb `@>`.
         if (!$includeHeavyGoodsVehicles) {
             $regulationTypeWhereClause .= ' AND NOT EXISTS (
                 SELECT 1 FROM vehicle_set AS vs
                 WHERE vs.measure_uuid = m.uuid
-                AND vs.restricted_types LIKE \'%"heavyGoodsVehicle"%\'
+                AND vs.restricted_types::jsonb @> \'["heavyGoodsVehicle"]\'::jsonb
             )';
         }
 
@@ -348,9 +472,43 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                         END,
                         \'[)\'
                     )
+                    -- Période "sauf jours fériés" : on ne la retient que si son intersection avec
+                    -- les filtres contient au moins un jour (fuseau client) qui n\'est pas férié.
+                    -- Au-delà de 4 jours, l\'intersection contient forcément un jour non férié.
+                    AND (
+                        NOT p.is_public_holidays_excluded
+                        OR EXISTS (
+                            SELECT 1
+                            FROM (
+                                SELECT tstzrange(%s, %s, \'[)\') * tstzrange(
+                                    LEAST(p.start_datetime, p.end_datetime),
+                                    GREATEST(p.start_datetime, p.end_datetime),
+                                    \'[)\'
+                                ) AS r
+                            ) AS i
+                            WHERE upper(i.r) IS NULL
+                            OR lower(i.r) IS NULL
+                            OR upper(i.r) - lower(i.r) > make_interval(days => 4)
+                            OR EXISTS (
+                                SELECT 1
+                                FROM generate_series(
+                                    (lower(i.r) AT TIME ZONE :clientTimezone)::date,
+                                    ((upper(i.r) - make_interval(secs => 0.000001)) AT TIME ZONE :clientTimezone)::date,
+                                    make_interval(days => 1)
+                                ) AS d
+                                WHERE d::date NOT IN (:nationalPublicHolidays)
+                                AND (
+                                    COALESCE((SELECT o.department_code FROM organization AS o WHERE o.uuid = roc.organization_uuid), \'\') NOT IN (:alsaceMoselleDepartmentCodes)
+                                    OR d::date NOT IN (:alsaceMoselleOnlyPublicHolidays)
+                                )
+                            )
+                        )
+                    )
                 )',
                     $rangeStartSql,
                     $rangeEndSql,
+                    $startDate ? '(:startDate)::timestamptz' : 'NULL',
+                    $endDate ? '((:endDate)::timestamptz + make_interval(days => 1))' : 'NULL',
                 );
 
                 if ($startDate) {
@@ -360,10 +518,44 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
                 if ($endDate) {
                     $parameters['endDate'] = $endDate->format(\DateTimeInterface::ATOM);
                 }
+
+                [$nationalPublicHolidays, $alsaceMoselleOnlyPublicHolidays] = $this->getPublicHolidaysForMapFilter($startDate, $endDate);
+                $parameters['clientTimezone'] = $this->clientTimezone;
+                $parameters['nationalPublicHolidays'] = $nationalPublicHolidays;
+                $types['nationalPublicHolidays'] = ArrayParameterType::STRING;
+                $parameters['alsaceMoselleOnlyPublicHolidays'] = $alsaceMoselleOnlyPublicHolidays;
+                $types['alsaceMoselleOnlyPublicHolidays'] = ArrayParameterType::STRING;
+                $parameters['alsaceMoselleDepartmentCodes'] = PublicHolidayCalendar::ALSACE_MOSELLE_DEPARTMENT_CODES;
+                $types['alsaceMoselleDepartmentCodes'] = ArrayParameterType::STRING;
             }
         }
 
         return [$regulationTypeWhereClause, $measureDatesCondition, $parameters, $types];
+    }
+
+    /**
+     * @return array{0: string[], 1: string[]} [jours fériés nationaux, jours fériés propres à l'Alsace-Moselle]
+     */
+    private function getPublicHolidaysForMapFilter(?\DateTimeInterface $startDate, ?\DateTimeInterface $endDate): array
+    {
+        $timezone = new \DateTimeZone($this->clientTimezone);
+        $startYear = $startDate ? (int) \DateTimeImmutable::createFromInterface($startDate)->setTimezone($timezone)->format('Y') - 1 : null;
+        $endYear = $endDate ? (int) \DateTimeImmutable::createFromInterface($endDate)->setTimezone($timezone)->format('Y') + 1 : null;
+        // Filtre ouvert d'un côté : l'intersection avec une période peut tomber n'importe quand de ce côté-là.
+        $startYear ??= $endYear - self::PUBLIC_HOLIDAYS_OPEN_RANGE_YEARS;
+        $endYear ??= $startYear + self::PUBLIC_HOLIDAYS_OPEN_RANGE_YEARS;
+
+        $national = [];
+        $alsaceMoselleOnly = [];
+        $alsaceMoselleDepartmentCode = PublicHolidayCalendar::ALSACE_MOSELLE_DEPARTMENT_CODES[0];
+
+        for ($year = $startYear; $year <= $endYear; ++$year) {
+            $nationalDates = PublicHolidayCalendar::getDates($year);
+            array_push($national, ...$nationalDates);
+            array_push($alsaceMoselleOnly, ...array_diff(PublicHolidayCalendar::getDates($year, $alsaceMoselleDepartmentCode), $nationalDates));
+        }
+
+        return [$national, $alsaceMoselleOnly];
     }
 
     public function findGeometriesForRegulationOrderRecord(string $uuid): array
@@ -456,6 +648,24 @@ final class LocationRepository extends ServiceEntityRepository implements Locati
             ->leftJoin('l.numberedRoad', 'nr')
             ->where('l.uuid IN (:uuids)')
             ->setParameter('uuids', $uuids)
+            ->getQuery()
+            ->getResult()
+        ;
+    }
+
+    public function findAllOneWaySections(): array
+    {
+        return $this->createQueryBuilder('l')
+            ->addSelect('ns', 'nr', 'm', 'ro', 'roc', 'o')
+            ->leftJoin('l.namedStreet', 'ns')
+            ->leftJoin('l.numberedRoad', 'nr')
+            ->innerJoin('l.measure', 'm')
+            ->innerJoin('m.regulationOrder', 'ro')
+            ->innerJoin('ro.regulationOrderRecord', 'roc')
+            ->innerJoin('roc.organization', 'o')
+            ->where('(ns.direction <> :both AND (ns.fromHouseNumber IS NOT NULL OR ns.fromRoadName IS NOT NULL)) OR nr.direction <> :both')
+            ->setParameter('both', DirectionEnum::BOTH->value)
+            ->orderBy('l.uuid', 'ASC')
             ->getQuery()
             ->getResult()
         ;

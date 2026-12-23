@@ -19,6 +19,7 @@ final class RegulationGeneralInfoDTO
     public ?RegulationOrderRecordStatusEnum $status = null;
     public ?string $otherCategoryText = null;
     public ?string $title = null;
+    public ?string $websiteUrl = null;
     /**
      * @var SaveMeasureDTO[]|null
      */

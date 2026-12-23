@@ -6,7 +6,9 @@ namespace App\Application\Regulation\Query\Location;
 
 use App\Application\Exception\EmptyRoadBanIdException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\LaneSectionMakerInterface;
+use App\Application\LineOrienterInterface;
 use App\Application\QueryInterface;
 use App\Application\Regulation\Command\Location\SaveNamedStreetCommand;
 use App\Application\RoadGeocoderInterface;
@@ -16,6 +18,7 @@ final class GetNamedStreetGeometryQueryHandler implements QueryInterface
     public function __construct(
         private RoadGeocoderInterface $roadGeocoder,
         private LaneSectionMakerInterface $laneSectionMaker,
+        private LineOrienterInterface $lineOrienter,
     ) {
     }
 
@@ -55,7 +58,17 @@ final class GetNamedStreetGeometryQueryHandler implements QueryInterface
         }
 
         if ($hasNoStart && $hasNoEnd) {
-            return $fullLaneGeometry;
+            // Voie entière : fusion et orientation déterministe pour que A et B existent
+            // (A à l'ouest, B à l'autre bout), identiques dans l'aperçu et à l'enregistrement.
+            return $this->lineOrienter->normalize($fullLaneGeometry);
+        }
+
+        // LaneSectionMaker a besoin, pour chaque extrémité, de coordonnées, d'un numéro ou d'une voie en intersection.
+        $canResolveStart = $command->fromCoords || $command->fromHouseNumber || $command->fromRoadBanId;
+        $canResolveEnd = $command->toCoords || $command->toHouseNumber || $command->toRoadBanId;
+
+        if (!$canResolveStart || !$canResolveEnd) {
+            throw new LaneGeocodingFailureException();
         }
 
         return $this->laneSectionMaker->computeSection(
@@ -63,7 +76,6 @@ final class GetNamedStreetGeometryQueryHandler implements QueryInterface
             $command->roadBanId,
             $command->roadName,
             $command->cityCode,
-            $command->direction,
             $command->fromCoords,
             $command->fromHouseNumber,
             $command->fromRoadBanId,

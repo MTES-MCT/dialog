@@ -8,6 +8,7 @@ use App\Application\Cifs\PolylineMakerInterface;
 use App\Application\DateUtilsInterface;
 use App\Application\Regulation\DTO\CifsFilterSet;
 use App\Application\Regulation\NumberedRoadLabelMaker;
+use App\Application\Regulation\PeriodPublicHolidaysProvider;
 use App\Application\Regulation\Query\GetCifsIncidentsQuery;
 use App\Application\Regulation\Query\GetCifsIncidentsQueryHandler;
 use App\Application\Regulation\View\CifsIncidentView;
@@ -15,25 +16,34 @@ use App\Domain\Condition\Period\DailyRange;
 use App\Domain\Condition\Period\Enum\ApplicableDayEnum;
 use App\Domain\Condition\Period\Period;
 use App\Domain\Condition\Period\TimeSlot;
+use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
 use App\Domain\Regulation\Enum\RegulationSubjectEnum;
 use App\Domain\Regulation\Location\Location;
+use App\Domain\Regulation\Location\NamedStreet;
+use App\Domain\Regulation\Location\NumberedRoad;
 use App\Domain\Regulation\Location\RawGeoJSON;
 use App\Domain\Regulation\Measure;
 use App\Domain\Regulation\RegulationOrder;
 use App\Domain\Regulation\RegulationOrderRecord;
 use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
 use App\Domain\User\Organization;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class GetCifsIncidentsQueryHandlerTest extends TestCase
 {
+    // Polyligne CIFS (« lat lon lat lon ») de la géométrie de test, stockée de A vers B
+    private const POLYLINE_A_TO_B = '44.028996 1.362275 44.025665 1.35931';
+    private const POLYLINE_B_TO_A = '44.025665 1.35931 44.028996 1.362275';
+
     private $regulationOrderRecordRepository;
     private $polylineMaker;
     private $dateUtils;
     private $translator;
     private $numberedRoadLabelMaker;
+    private $publicHolidaysProvider;
 
     protected function setUp(): void
     {
@@ -42,6 +52,7 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
         $this->dateUtils = $this->createMock(DateUtilsInterface::class);
         $this->translator = $this->createMock(TranslatorInterface::class);
         $this->numberedRoadLabelMaker = new NumberedRoadLabelMaker($this->translator);
+        $this->publicHolidaysProvider = new PeriodPublicHolidaysProvider($this->dateUtils, 'Europe/Paris');
     }
 
     public function testGetAllEmpty(): void
@@ -51,7 +62,7 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
             ->method('findRegulationOrdersForCifsIncidentFormat')
             ->willReturn([]);
 
-        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker);
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
         $regulationOrders = $handler(new GetCifsIncidentsQuery());
 
         $this->assertEquals([], $regulationOrders);
@@ -349,6 +360,10 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
             ->with(new \DateTimeImmutable('2023-11-06 00:00:00'), 1)
             ->willReturn(new \DateTimeImmutable('2023-11-07 00:00:00'));
 
+        $this->dateUtils
+            ->method('getNow')
+            ->willReturn(new \DateTimeImmutable('2023-11-01 00:00:00'));
+
         $this->translator
             ->expects(self::exactly(8))
             ->method('trans')
@@ -390,12 +405,27 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
             ->expects(self::once())
             ->method('getGeometry')
             ->willReturn($geometry1bis);
+        $matcher = self::exactly(3);
 
         $this->polylineMaker
-            ->expects(self::exactly(3))
-            ->method('normalizeToLineStringGeoJSON')
-            ->withConsecutive([$geometry1], [$geometry1bis], [$geometry2])
-            ->willReturnOnConsecutiveCalls($geometry1, $geometry1bis, $geometry2);
+            ->expects($matcher)
+            ->method('normalizeToLineStringGeoJSON')->willReturnCallback(function (...$parameters) use ($matcher, $geometry1, $geometry1bis, $geometry2) {
+                if ($matcher->numberOfInvocations() === 1) {
+                    $this->assertEquals($geometry1, $parameters[0]);
+
+                    return $geometry1;
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    $this->assertEquals($geometry1bis, $parameters[0]);
+
+                    return $geometry1bis;
+                }
+                if ($matcher->numberOfInvocations() === 3) {
+                    $this->assertEquals($geometry2, $parameters[0]);
+
+                    return $geometry2;
+                }
+            });
 
         $this->polylineMaker
             ->expects(self::once())
@@ -691,12 +721,30 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
             ->expects(self::once())
             ->method('getRegulationOrder')
             ->willReturn($regulationOrder2);
+        $matcher = self::exactly(3);
 
         $this->polylineMaker
-            ->expects(self::exactly(3))
-            ->method('getPolylines')
-            ->withConsecutive([$geometry1], ['mergedGeometry1bis'], [$geometry2])
-            ->willReturnOnConsecutiveCalls([$polyline1Merged], [$polyline1bis, $polyline1bisDisjoint], [$polyline3]);
+            ->expects($matcher)
+            ->method('getPolylines')->willReturnCallback(function (...$parameters) use ($matcher, $geometry1, $geometry2, $polyline1Merged, $polyline1bis, $polyline1bisDisjoint, $polyline3) {
+                // Emprises en double sens : pas de mode orienté
+                $this->assertFalse($parameters[1]);
+
+                if ($matcher->numberOfInvocations() === 1) {
+                    $this->assertEquals($geometry1, $parameters[0]);
+
+                    return [$polyline1Merged];
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    $this->assertEquals('mergedGeometry1bis', $parameters[0]);
+
+                    return [$polyline1bis, $polyline1bisDisjoint];
+                }
+                if ($matcher->numberOfInvocations() === 3) {
+                    $this->assertEquals($geometry2, $parameters[0]);
+
+                    return [$polyline3];
+                }
+            });
 
         $this->regulationOrderRecordRepository
             ->expects(self::once())
@@ -717,10 +765,296 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
                 $uuid2 => ['uuid' => $uuid2, 'overallStartDate' => $startDate2, 'overallEndDate' => $endDate2],
             ]);
 
-        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker);
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
         $incidents = $handler(new GetCifsIncidentsQuery());
         $this->assertEquals(
             [$incident1, $incident1bis, $incident1bisDisjoint, $incident3, $incident4, $incident5, $incident6, $incident7],
+            $incidents,
+        );
+    }
+
+    public function testGetAllReversesPolylineForBToANamedStreet(): void
+    {
+        $namedStreet = $this->createMock(NamedStreet::class);
+        $namedStreet
+            ->expects(self::once())
+            ->method('getDirection')
+            ->willReturn(DirectionEnum::B_TO_A->value);
+
+        $location = $this->createMock(Location::class);
+        $location
+            ->expects(self::once())
+            ->method('getCifsStreetLabel')
+            ->willReturn('Rue des Arts');
+        $location
+            ->expects(self::once())
+            ->method('getNamedStreet')
+            ->willReturn($namedStreet);
+
+        // La géométrie est stockée de A vers B : la polyligne est retournée pour une restriction de B vers A
+        $this->assertOneDirectionIncident($location, 'Rue des Arts', MeasureTypeEnum::NO_ENTRY, self::POLYLINE_B_TO_A);
+    }
+
+    public function testGetAllReversesPolylineForBToANumberedRoad(): void
+    {
+        $numberedRoad = $this->createMock(NumberedRoad::class);
+        $numberedRoad
+            ->expects(self::once())
+            ->method('getDirection')
+            ->willReturn(DirectionEnum::B_TO_A->value);
+        $numberedRoad->method('getRoadNumber')->willReturn('D110');
+        $numberedRoad->method('getAdministrator')->willReturn('Ardèche');
+        $numberedRoad->method('getFromPointNumber')->willReturn('1');
+        $numberedRoad->method('getToPointNumber')->willReturn('5');
+
+        $location = $this->createMock(Location::class);
+        $location
+            ->expects(self::never())
+            ->method('getCifsStreetLabel');
+        $location
+            ->expects(self::once())
+            ->method('getNumberedRoad')
+            ->willReturn($numberedRoad);
+
+        // Le libellé des PR passe par le traducteur, qui renvoie ici la clé telle quelle
+        $this->assertOneDirectionIncident($location, 'D110 (Ardèche) regulation.location.reference_point', MeasureTypeEnum::NO_ENTRY, self::POLYLINE_B_TO_A);
+    }
+
+    #[DataProvider('provideOneWayDirections')]
+    public function testGetAllClosesOppositeDirectionForOneWay(string $allowedDirection, string $expectedPolyline): void
+    {
+        $namedStreet = $this->createMock(NamedStreet::class);
+        $namedStreet
+            ->expects(self::once())
+            ->method('getDirection')
+            ->willReturn($allowedDirection);
+
+        $location = $this->createMock(Location::class);
+        $location
+            ->expects(self::once())
+            ->method('getCifsStreetLabel')
+            ->willReturn('Rue des Arts');
+        $location
+            ->expects(self::once())
+            ->method('getNamedStreet')
+            ->willReturn($namedStreet);
+
+        $this->assertOneDirectionIncident($location, 'Rue des Arts', MeasureTypeEnum::ONE_WAY, $expectedPolyline);
+    }
+
+    public static function provideOneWayDirections(): array
+    {
+        return [
+            // Le sens saisi est le sens autorisé : l'incident ferme le sens opposé
+            'circulation autorisée de A vers B' => [DirectionEnum::A_TO_B->value, self::POLYLINE_B_TO_A],
+            'circulation autorisée de B vers A' => [DirectionEnum::B_TO_A->value, self::POLYLINE_A_TO_B],
+        ];
+    }
+
+    #[DataProvider('provideDirectionsWithoutSingleWay')]
+    public function testGetAllSkipsOneWayWithoutSingleDirection(?string $direction): void
+    {
+        $uuid = '06716514-0a0d-7bde-8000-f23df39a6693';
+        $geometry = '{"type":"LineString","coordinates":[[1.362275,44.028996],[1.35931,44.025665]]}';
+
+        $namedStreet = null;
+
+        if ($direction !== null) {
+            $namedStreet = $this->createMock(NamedStreet::class);
+            $namedStreet->method('getDirection')->willReturn($direction);
+        }
+
+        $location = $this->createMock(Location::class);
+        $location->method('getUuid')->willReturn('02d5eb61-9ca3-4e67-aacd-726f124382d0');
+        $location->method('getCifsStreetLabel')->willReturn('Rue des Arts');
+        $location->method('getNamedStreet')->willReturn($namedStreet);
+        $location->method('getGeometry')->willReturn($geometry);
+
+        $measure = $this->createMock(Measure::class);
+        $measure->method('getType')->willReturn(MeasureTypeEnum::ONE_WAY->value);
+        $measure->method('getPeriods')->willReturn([]);
+        $measure->method('getLocations')->willReturn([$location]);
+
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder->method('getIdentifier')->willReturn('2024T3');
+        $regulationOrder->method('getMeasures')->willReturn([$measure]);
+
+        $organization = $this->createMock(Organization::class);
+        $organization->method('getCode')->willReturn('82121');
+        $organization->method('getName')->willReturn('Commune de Montauban');
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord->method('getUuid')->willReturn($uuid);
+        $regulationOrderRecord->method('getCreatedAt')->willReturn(new \DateTimeImmutable('2023-11-01 00:00:00'));
+        $regulationOrderRecord->method('getOrganization')->willReturn($organization);
+        $regulationOrderRecord->method('getRegulationOrder')->willReturn($regulationOrder);
+
+        $this->dateUtils->method('addDays')->willReturn(new \DateTimeImmutable('2023-11-07 00:00:00'));
+        $this->polylineMaker->method('normalizeToLineStringGeoJSON')->willReturn($geometry);
+        // Rien à fermer : l'emprise est écartée avant le calcul de la polyligne
+        $this->polylineMaker->expects(self::never())->method('getPolylines');
+        $this->regulationOrderRecordRepository->method('findRegulationOrdersForCifsIncidentFormat')->willReturn([$regulationOrderRecord]);
+        $this->regulationOrderRecordRepository->method('getOverallDatesByRegulationUuids')->willReturn([
+            $uuid => [
+                'overallStartDate' => new \DateTimeImmutable('2023-11-02 00:00:00'),
+                'overallEndDate' => new \DateTimeImmutable('2023-11-06 00:00:00'),
+            ],
+        ]);
+
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
+
+        $this->assertSame([], $handler(new GetCifsIncidentsQuery()));
+    }
+
+    public static function provideDirectionsWithoutSingleWay(): array
+    {
+        return [
+            'double sens (ville entière, donnée antérieure à la règle de saisie)' => [DirectionEnum::BOTH->value],
+            'emprise sans sens (zone)' => [null],
+        ];
+    }
+
+    /**
+     * Vérifie l'incident ONE_DIRECTION produit pour une emprise à sens unique, dont la géométrie
+     * est stockée de A vers B : seul l'ordre des points de la polyligne dit quel sens est fermé.
+     */
+    private function assertOneDirectionIncident(Location $location, string $expectedStreet, MeasureTypeEnum $measureType, string $expectedPolyline): void
+    {
+        $geometry = '{"type":"LineString","coordinates":[[1.362275,44.028996],[1.35931,44.025665]]}';
+        $polyline = self::POLYLINE_A_TO_B;
+        $descriptions = [
+            'regulation.measure.type.noEntry' => 'Interdiction d\'accès',
+            'regulation.measure.type.oneWay' => 'Sens unique',
+        ];
+        $uuid = '06716514-0a0d-7bde-8000-f23df39a6693';
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord
+            ->expects(self::exactly(2))
+            ->method('getUuid')
+            ->willReturn($uuid);
+        $regulationOrderRecord
+            ->expects(self::once())
+            ->method('getCreatedAt')
+            ->willReturn(new \DateTimeImmutable('2023-11-01 00:00:00'));
+
+        $organization = $this->createMock(Organization::class);
+        $organization
+            ->expects(self::once())
+            ->method('getCode')
+            ->willReturn('82121');
+        $organization
+            ->expects(self::once())
+            ->method('getName')
+            ->willReturn('Commune de Montauban');
+        $regulationOrderRecord
+            ->expects(self::once())
+            ->method('getOrganization')
+            ->willReturn($organization);
+
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder
+            ->expects(self::once())
+            ->method('getIdentifier')
+            ->willReturn('2024T3');
+        $regulationOrder
+            ->expects(self::once())
+            ->method('getSubject')
+            ->willReturn(RegulationSubjectEnum::ROAD_MAINTENANCE->value);
+
+        $location
+            ->expects(self::once())
+            ->method('getUuid')
+            ->willReturn('02d5eb61-9ca3-4e67-aacd-726f124382d0');
+        $location
+            ->expects(self::once())
+            ->method('getGeometry')
+            ->willReturn($geometry);
+
+        $measure = $this->createMock(Measure::class);
+        $measure
+            ->expects(self::atLeastOnce())
+            ->method('getType')
+            ->willReturn($measureType->value);
+        $measure
+            ->expects(self::once())
+            ->method('getPeriods')
+            ->willReturn([]);
+        $measure
+            ->expects(self::once())
+            ->method('getLocations')
+            ->willReturn([$location]);
+
+        $regulationOrder
+            ->expects(self::once())
+            ->method('getMeasures')
+            ->willReturn([$measure]);
+        $regulationOrderRecord
+            ->expects(self::once())
+            ->method('getRegulationOrder')
+            ->willReturn($regulationOrder);
+
+        $this->polylineMaker
+            ->expects(self::once())
+            ->method('normalizeToLineStringGeoJSON')
+            ->with($geometry)
+            ->willReturn($geometry);
+        $this->polylineMaker
+            ->expects(self::once())
+            ->method('getPolylines')
+            // Sens unique : mode orienté, aucun tronçon ne doit être parcouru à rebours
+            ->with($geometry, true)
+            ->willReturn([$polyline]);
+
+        $this->dateUtils
+            ->expects(self::once())
+            ->method('addDays')
+            ->with(new \DateTimeImmutable('2023-11-06 00:00:00'), 1)
+            ->willReturn(new \DateTimeImmutable('2023-11-07 00:00:00'));
+
+        $this->translator
+            ->expects(self::atLeastOnce())
+            ->method('trans')
+            ->willReturnCallback(fn (string $id) => $descriptions[$id] ?? $id);
+
+        $this->regulationOrderRecordRepository
+            ->expects(self::once())
+            ->method('findRegulationOrdersForCifsIncidentFormat')
+            ->willReturn([$regulationOrderRecord]);
+        $this->regulationOrderRecordRepository
+            ->expects(self::once())
+            ->method('getOverallDatesByRegulationUuids')
+            ->with([$uuid])
+            ->willReturn([
+                $uuid => [
+                    'uuid' => $uuid,
+                    'overallStartDate' => new \DateTimeImmutable('2023-11-02 00:00:00'),
+                    'overallEndDate' => new \DateTimeImmutable('2023-11-06 00:00:00'),
+                ],
+            ]);
+
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
+        $incidents = $handler(new GetCifsIncidentsQuery());
+
+        $this->assertEquals(
+            [
+                new CifsIncidentView(
+                    id: '2024T3:02d5eb61-9ca3-4e67-aacd-726f124382d0:0',
+                    creationTime: new \DateTimeImmutable('2023-11-01T00:00:00+00:00'),
+                    type: 'ROAD_CLOSED',
+                    description: $descriptions['regulation.measure.type.' . $measureType->value],
+                    street: $expectedStreet,
+                    direction: 'ONE_DIRECTION',
+                    polyline: $expectedPolyline,
+                    startTime: new \DateTimeImmutable('2023-11-02T00:00:00+00:00'),
+                    endTime: new \DateTimeImmutable('2023-11-07T00:00:00+00:00'),
+                    sourceReference: '82121',
+                    sourceName: 'Commune de Montauban (DiaLog)',
+                    regulationOrderRecordUuid: $uuid,
+                    schedule: [],
+                    subType: 'ROAD_BLOCKED_CONSTRUCTION',
+                ),
+            ],
             $incidents,
         );
     }
@@ -739,6 +1073,7 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
             $this->dateUtils,
             $this->translator,
             $this->numberedRoadLabelMaker,
+            $this->publicHolidaysProvider,
             new CifsFilterSet(
                 allowedSources: ['my_source'],
                 excludedIdentifiers: ['identifier1'],
@@ -749,5 +1084,152 @@ final class GetCifsIncidentsQueryHandlerTest extends TestCase
         $incidents = $handler(new GetCifsIncidentsQuery());
 
         $this->assertEquals([], $incidents);
+    }
+
+    public function testSplitsIncidentAroundPublicHolidays(): void
+    {
+        $tz = new \DateTimeZone('Europe/Paris');
+        $periodId = '0661e7da-0639-7e7a-8000-153b4c23b48b';
+        $uuid = '06716514-0a0d-7bde-8000-f23df39a6693';
+
+        $this->dateUtils->method('getNow')->willReturn(new \DateTimeImmutable('2026-10-29 10:00:00', $tz));
+        $this->translator->method('trans')->willReturn('Interdiction d\'accès');
+
+        $organization = $this->createMock(Organization::class);
+        $organization->method('getCode')->willReturn('82121');
+        $organization->method('getName')->willReturn('Commune de Montauban');
+        $organization->method('getDepartmentCode')->willReturn('82');
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord->method('getUuid')->willReturn($uuid);
+        $regulationOrderRecord->method('getCreatedAt')->willReturn(new \DateTimeImmutable('2026-10-01 00:00:00'));
+        $regulationOrderRecord->method('getOrganization')->willReturn($organization);
+
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder->method('getIdentifier')->willReturn('2026T1');
+        $regulationOrder->method('getRegulationOrderRecord')->willReturn($regulationOrderRecord);
+        $regulationOrderRecord->method('getRegulationOrder')->willReturn($regulationOrder);
+
+        $measure = $this->createMock(Measure::class);
+        $measure->method('getType')->willReturn(MeasureTypeEnum::NO_ENTRY->value);
+        $measure->method('getRegulationOrder')->willReturn($regulationOrder);
+        $regulationOrder->method('getMeasures')->willReturn([$measure]);
+
+        $period = $this->createMock(Period::class);
+        $period->method('getUuid')->willReturn($periodId);
+        $period->method('getMeasure')->willReturn($measure);
+        $period->method('isPublicHolidaysExcluded')->willReturn(true);
+        $period->method('getStartDateTime')->willReturn(new \DateTimeImmutable('2026-10-26 00:00:00', $tz));
+        $period->method('getEndDateTime')->willReturn(new \DateTimeImmutable('2026-11-15 00:00:00', $tz));
+        $period->method('getTimeSlots')->willReturn([]);
+        $measure->method('getPeriods')->willReturn([$period]);
+
+        $location = $this->createMock(Location::class);
+        $location->method('getUuid')->willReturn('location-uuid');
+        $location->method('getCifsStreetLabel')->willReturn('Rue des Arts');
+        $location->method('getGeometry')->willReturn('geometry');
+        $measure->method('getLocations')->willReturn([$location]);
+
+        $this->polylineMaker->method('normalizeToLineStringGeoJSON')->willReturn('geometry');
+        $this->polylineMaker->method('getPolylines')->willReturn(['polyline']);
+        $this->regulationOrderRecordRepository->method('findRegulationOrdersForCifsIncidentFormat')->willReturn([$regulationOrderRecord]);
+        $this->regulationOrderRecordRepository->method('getOverallDatesByRegulationUuids')->willReturn([
+            $uuid => ['overallStartDate' => null, 'overallEndDate' => null],
+        ]);
+
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
+        $incidents = $handler(new GetCifsIncidentsQuery());
+
+        // November 1st and 11th are excluded
+        $this->assertSame(
+            [
+                ['2026T1:location-uuid:' . $periodId, '2026-10-26T00:00:00+01:00', '2026-11-01T00:00:00+01:00'],
+                ['2026T1:location-uuid:' . $periodId . ':20261102', '2026-11-02T00:00:00+01:00', '2026-11-11T00:00:00+01:00'],
+                ['2026T1:location-uuid:' . $periodId . ':20261112', '2026-11-12T00:00:00+01:00', '2026-11-15T00:00:00+01:00'],
+            ],
+            array_map(
+                fn (CifsIncidentView $incident) => [
+                    $incident->id,
+                    $incident->startTime->format(\DateTimeInterface::ATOM),
+                    $incident->endTime->format(\DateTimeInterface::ATOM),
+                ],
+                $incidents,
+            ),
+        );
+    }
+
+    public function testKeepsStableIdentifiersAfterPublicHolidayPasses(): void
+    {
+        $tz = new \DateTimeZone('Europe/Paris');
+        $periodId = '0661e7da-0639-7e7a-8000-153b4c23b48b';
+        $uuid = '06716514-0a0d-7bde-8000-f23df39a6693';
+
+        // Consultation APRÈS le 1er novembre : le segment actif doit garder le même identifiant
+        // (period-uuid:20261102) que lors d'une consultation antérieure, et le premier segment
+        // expiré ne doit plus être publié.
+        $this->dateUtils->method('getNow')->willReturn(new \DateTimeImmutable('2026-11-02 10:00:00', $tz));
+        $this->translator->method('trans')->willReturn('Interdiction d\'accès');
+
+        $organization = $this->createMock(Organization::class);
+        $organization->method('getCode')->willReturn('82121');
+        $organization->method('getName')->willReturn('Commune de Montauban');
+        $organization->method('getDepartmentCode')->willReturn('82');
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord->method('getUuid')->willReturn($uuid);
+        $regulationOrderRecord->method('getCreatedAt')->willReturn(new \DateTimeImmutable('2026-10-01 00:00:00'));
+        $regulationOrderRecord->method('getOrganization')->willReturn($organization);
+
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $regulationOrder->method('getIdentifier')->willReturn('2026T1');
+        $regulationOrder->method('getRegulationOrderRecord')->willReturn($regulationOrderRecord);
+        $regulationOrderRecord->method('getRegulationOrder')->willReturn($regulationOrder);
+
+        $measure = $this->createMock(Measure::class);
+        $measure->method('getType')->willReturn(MeasureTypeEnum::NO_ENTRY->value);
+        $measure->method('getRegulationOrder')->willReturn($regulationOrder);
+        $regulationOrder->method('getMeasures')->willReturn([$measure]);
+
+        $period = $this->createMock(Period::class);
+        $period->method('getUuid')->willReturn($periodId);
+        $period->method('getMeasure')->willReturn($measure);
+        $period->method('isPublicHolidaysExcluded')->willReturn(true);
+        $period->method('getStartDateTime')->willReturn(new \DateTimeImmutable('2026-10-26 00:00:00', $tz));
+        $period->method('getEndDateTime')->willReturn(new \DateTimeImmutable('2026-11-15 00:00:00', $tz));
+        $period->method('getTimeSlots')->willReturn([]);
+        $measure->method('getPeriods')->willReturn([$period]);
+
+        $location = $this->createMock(Location::class);
+        $location->method('getUuid')->willReturn('location-uuid');
+        $location->method('getCifsStreetLabel')->willReturn('Rue des Arts');
+        $location->method('getGeometry')->willReturn('geometry');
+        $measure->method('getLocations')->willReturn([$location]);
+
+        $this->polylineMaker->method('normalizeToLineStringGeoJSON')->willReturn('geometry');
+        $this->polylineMaker->method('getPolylines')->willReturn(['polyline']);
+        $this->regulationOrderRecordRepository->method('findRegulationOrdersForCifsIncidentFormat')->willReturn([$regulationOrderRecord]);
+        $this->regulationOrderRecordRepository->method('getOverallDatesByRegulationUuids')->willReturn([
+            $uuid => ['overallStartDate' => null, 'overallEndDate' => null],
+        ]);
+
+        $handler = new GetCifsIncidentsQueryHandler($this->regulationOrderRecordRepository, $this->polylineMaker, $this->dateUtils, $this->translator, $this->numberedRoadLabelMaker, $this->publicHolidaysProvider);
+        $incidents = $handler(new GetCifsIncidentsQuery());
+
+        // Le premier segment (avant le 1er novembre) est expiré : il n'est plus publié.
+        // Le segment actif conserve l'identifiant stable ':20261102'.
+        $this->assertSame(
+            [
+                ['2026T1:location-uuid:' . $periodId . ':20261102', '2026-11-02T00:00:00+01:00', '2026-11-11T00:00:00+01:00'],
+                ['2026T1:location-uuid:' . $periodId . ':20261112', '2026-11-12T00:00:00+01:00', '2026-11-15T00:00:00+01:00'],
+            ],
+            array_map(
+                fn (CifsIncidentView $incident) => [
+                    $incident->id,
+                    $incident->startTime->format(\DateTimeInterface::ATOM),
+                    $incident->endTime->format(\DateTimeInterface::ATOM),
+                ],
+                $incidents,
+            ),
+        );
     }
 }

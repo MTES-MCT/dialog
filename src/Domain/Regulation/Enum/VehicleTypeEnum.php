@@ -27,7 +27,21 @@ enum VehicleTypeEnum: string
     case DESSERTE_LOCALE = 'desserteLocale';
     // Mapped to DATEX II DriverCondition with driverCharacteristicsType=localResident
     case LOCAL_RESIDENT = 'localResident';
+    // Catégories de véhicules des arrêtés ZFE. Les valeurs sont celles du VehicleTypeEnum de DATEX II.
+    case PASSENGER_CAR = 'passengerCar'; // Véhicules particuliers
+    case LIGHT_COMMERCIAL_VEHICLE = 'lightCommercialVehicle'; // Véhicules utilitaires légers
+    case BUS = 'bus'; // Autobus et autocars
+    case MOTORCYCLE = 'motorcycle'; // 2, 3 et 4 roues à moteur
+    // Dérogations propres aux arrêtés ZFE
+    case MILITARY = 'military'; // Véhicules du ministère de la Défense. DATEX II : vehicleUsage=military
+    case LOW_EMISSION_PUBLIC_TRANSPORT = 'lowEmissionPublicTransport'; // Transports en commun à faibles émissions. Sans équivalent DATEX II
+    // Titulaires de la carte mobilité inclusion « stationnement ». DATEX II : DriverCondition avec driverCharacteristicsType=disabledWithPermit
+    case DISABLED_WITH_PERMIT = 'disabledWithPermit';
+    case ZFE_PASS = 'zfePass'; // Pass ZFE (dérogation locale). Sans équivalent DATEX II
 
+    /**
+     * Tous les types de véhicules qu'une restriction peut viser.
+     */
     public static function restrictedCases(): array
     {
         return [
@@ -35,10 +49,48 @@ enum VehicleTypeEnum: string
             VehicleTypeEnum::DIMENSIONS,
             VehicleTypeEnum::CRITAIR,
             VehicleTypeEnum::HAZARDOUS_MATERIALS,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
             VehicleTypeEnum::OTHER,
         ];
     }
 
+    /**
+     * Types proposés dans un arrêté de zone à faibles émissions (ZFE) : les catégories Crit'Air,
+     * puis les catégories de véhicules dans l'ordre d'affichage.
+     */
+    public static function zfeRestrictedCases(): array
+    {
+        return [
+            VehicleTypeEnum::CRITAIR,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::HEAVY_GOODS_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
+            VehicleTypeEnum::OTHER,
+        ];
+    }
+
+    /**
+     * Types réservés aux arrêtés ZFE : ils ne sont pas proposés dans le formulaire des autres arrêtés.
+     */
+    public static function zfeOnlyRestrictedCases(): array
+    {
+        return [
+            VehicleTypeEnum::CRITAIR,
+            VehicleTypeEnum::PASSENGER_CAR,
+            VehicleTypeEnum::LIGHT_COMMERCIAL_VEHICLE,
+            VehicleTypeEnum::BUS,
+            VehicleTypeEnum::MOTORCYCLE,
+        ];
+    }
+
+    /**
+     * Toutes les dérogations qu'une restriction peut accorder.
+     */
     public static function exemptedCases(): array
     {
         return [
@@ -53,7 +105,54 @@ enum VehicleTypeEnum: string
             VehicleTypeEnum::POLICE,
             VehicleTypeEnum::DESSERTE_LOCALE,
             VehicleTypeEnum::LOCAL_RESIDENT,
+            VehicleTypeEnum::MILITARY,
+            VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT,
+            VehicleTypeEnum::DISABLED_WITH_PERMIT,
+            VehicleTypeEnum::ZFE_PASS,
             VehicleTypeEnum::OTHER,
+        ];
+    }
+
+    /**
+     * Dérogations proposées dans un arrêté de zone à faibles émissions (ZFE), dans l'ordre d'affichage.
+     */
+    public static function zfeExemptedCases(): array
+    {
+        return [
+            VehicleTypeEnum::MILITARY,
+            VehicleTypeEnum::EMERGENCY_SERVICES,
+            VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT,
+            VehicleTypeEnum::DISABLED_WITH_PERMIT,
+            VehicleTypeEnum::ZFE_PASS,
+            VehicleTypeEnum::OTHER,
+        ];
+    }
+
+    /**
+     * Dérogations réservées aux arrêtés ZFE : elles ne sont pas proposées dans le formulaire des autres arrêtés.
+     */
+    public static function zfeOnlyExemptedCases(): array
+    {
+        return [
+            VehicleTypeEnum::MILITARY,
+            VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT,
+            VehicleTypeEnum::DISABLED_WITH_PERMIT,
+            VehicleTypeEnum::ZFE_PASS,
+        ];
+    }
+
+    /**
+     * Dérogations nationales aux ZFE : pré-cochées dans une nouvelle mesure d'arrêté ZFE.
+     *
+     * @see https://www.mieuxrespirerenville.gouv.fr/fiches-thematique/derogations/derogations-nationales
+     */
+    public static function zfeNationalExemptedCases(): array
+    {
+        return [
+            VehicleTypeEnum::MILITARY,
+            VehicleTypeEnum::EMERGENCY_SERVICES,
+            VehicleTypeEnum::LOW_EMISSION_PUBLIC_TRANSPORT,
+            VehicleTypeEnum::DISABLED_WITH_PERMIT,
         ];
     }
 

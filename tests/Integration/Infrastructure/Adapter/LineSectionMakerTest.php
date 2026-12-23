@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Infrastructure\Adapter;
 
 use App\Domain\Geography\Coordinates;
+use App\Infrastructure\Adapter\LineOrienter;
 use App\Infrastructure\Adapter\LineSectionMaker;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class LineSectionMakerTest extends KernelTestCase
@@ -75,7 +77,7 @@ final class LineSectionMakerTest extends KernelTestCase
         );
 
         $this->em = $container->get(EntityManagerInterface::class);
-        $this->lineSectionMaker = new LineSectionMaker($this->em);
+        $this->lineSectionMaker = new LineSectionMaker($this->em, new LineOrienter($this->em));
     }
 
     /**
@@ -102,7 +104,7 @@ final class LineSectionMakerTest extends KernelTestCase
         return abs($distB - $distA);
     }
 
-    private function provideComputeSection(): array
+    public static function provideComputeSection(): array
     {
         return [
             'pointsOnSameLineDifferentSegments' => [
@@ -129,14 +131,15 @@ final class LineSectionMakerTest extends KernelTestCase
                     ],
                 ]),
             ],
+            // La section est orientée de A vers B même si la ligne source va dans l'autre sens
             'pointsInInverseOrderComparedToCoordinatesOrder' => [
                 'fromCoords' => Coordinates::fromLonLat(1, 2), // 3rd point of a (1st segment)
                 'toCoords' => Coordinates::fromLonLat(1, 1), // 1st point of a (1st segment)
                 'section' => json_encode([
                     'type' => 'LineString',
                     'coordinates' => [
-                        [1, 1],
                         [1, 2],
+                        [1, 1],
                     ],
                 ]),
             ],
@@ -157,8 +160,8 @@ final class LineSectionMakerTest extends KernelTestCase
                 'section' => json_encode([
                     'type' => 'LineString',
                     'coordinates' => [
-                        [7, 2],
                         [7, 1],
+                        [7, 2],
                     ],
                 ]),
                 'getTolerance' => fn ($bdtopo2025Connection) => 1.01 // Just above
@@ -172,9 +175,7 @@ final class LineSectionMakerTest extends KernelTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideComputeSection
-     */
+    #[DataProvider('provideComputeSection')]
     public function testComputeSection(Coordinates $fromCoords, Coordinates $toCoords, string $section, ?\Closure $getTolerance = null): void
     {
         $tolerance = $getTolerance ? $getTolerance($this->bdtopo2025Connection) : 1;
@@ -182,7 +183,7 @@ final class LineSectionMakerTest extends KernelTestCase
         $this->assertSame($section, $this->lineSectionMaker->computeSection($this->lineGeometry, $fromCoords, $toCoords, $tolerance));
     }
 
-    private function provideComputeSectionCrossSegments(): array
+    public static function provideComputeSectionCrossSegments(): array
     {
         return [
             'pointsDoNotMapToSameSegment' => [
@@ -210,6 +211,31 @@ final class LineSectionMakerTest extends KernelTestCase
                     ],
                 ]),
             ],
+            // Même tronçons que ci-dessus, A et B inversés : chaque morceau est retourné et ils sont ordonnés depuis A
+            'pointsDoNotMapToSameSegmentInverseOrder' => [
+                'fromCoords' => Coordinates::fromLonLat(7, 3), // Maps to c
+                'toCoords' => Coordinates::fromLonLat(1, 1), // Belongs to a
+                'section' => json_encode([
+                    'type' => 'MultiLineString',
+                    'coordinates' => [
+                        [
+                            [7, 2],
+                            [5, 2],
+                        ],
+                        [
+                            [5, 3],
+                            [5, 2],
+                        ],
+                        [
+                            [5, 2],
+                            [3, 2],
+                            [2, 2],
+                            [1, 2],
+                            [1, 1],
+                        ],
+                    ],
+                ]),
+            ],
             'pointsMapOutsideTolerance' => [
                 'fromCoords' => Coordinates::fromLonLat(7, 1),
                 'toCoords' => Coordinates::fromLonLat(9.6, 2), // P
@@ -231,9 +257,7 @@ final class LineSectionMakerTest extends KernelTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideComputeSectionCrossSegments
-     */
+    #[DataProvider('provideComputeSectionCrossSegments')]
     public function testComputeSectionCrossSegments(Coordinates $fromCoords, Coordinates $toCoords, string $section, ?\Closure $getTolerance = null): void
     {
         $tolerance = $getTolerance ? $getTolerance($this->bdtopo2025Connection) : 1;

@@ -9,6 +9,7 @@ use App\Domain\Condition\VehicleSet;
 use App\Domain\Regulation\Enum\VehicleTypeEnum;
 use App\Domain\Regulation\Measure;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Twig\Environment;
 
 class VehicleSetTemplateTest extends KernelTestCase
 {
@@ -17,8 +18,8 @@ class VehicleSetTemplateTest extends KernelTestCase
     {
         self::bootKernel();
         $container = static::getContainer();
-        /** @var \Twig\Environment */
-        $twig = $container->get(\Twig\Environment::class);
+        /** @var Environment */
+        $twig = $container->get(Environment::class);
 
         $measure = $this->createMock(Measure::class);
 
@@ -40,6 +41,31 @@ class VehicleSetTemplateTest extends KernelTestCase
 
         $this->assertSame(
             'pour les véhicules de plus de 3,5 tonnes, 4 mètres de large ou 2,4 mètres de haut, sauf véhicules d\'urgence',
+            $text,
+        );
+    }
+
+    public function testRenderZfeExemptions(): void
+    {
+        self::bootKernel();
+        /** @var Environment */
+        $twig = static::getContainer()->get(Environment::class);
+
+        $text = $twig->render('regulation/_vehicle_set.html.twig', [
+            'vehicleSet' => VehicleSetView::fromEntity(
+                new VehicleSet(
+                    '065a50b7-4991-71cd-8000-0177fbebc108',
+                    measure: $this->createMock(Measure::class),
+                    restrictedTypes: [VehicleTypeEnum::CRITAIR->value, VehicleTypeEnum::PASSENGER_CAR->value],
+                    exemptedTypes: [VehicleTypeEnum::MILITARY->value, VehicleTypeEnum::DISABLED_WITH_PERMIT->value, VehicleTypeEnum::ZFE_PASS->value],
+                    critairTypes: ['critair5'],
+                ),
+            ),
+        ]);
+
+        // Les libellés passent en minuscules dans la phrase, sauf le sigle de « Pass ZFE »
+        $this->assertSame(
+            'pour les véhicules particuliers et Crit\'Air 5, sauf véhicules du ministère de la défense, titulaires de la carte mobilité inclusion stationnement et Pass ZFE',
             $text,
         );
     }

@@ -8,6 +8,7 @@ use App\Application\Cifs\PolylineMakerInterface;
 use App\Application\DateUtilsInterface;
 use App\Application\Regulation\DTO\CifsFilterSet;
 use App\Application\Regulation\NumberedRoadLabelMaker;
+use App\Application\Regulation\PeriodPublicHolidaysProvider;
 use App\Application\Regulation\View\CifsIncidentView;
 use App\Domain\Condition\Period\Enum\ApplicableDayEnum;
 use App\Domain\Condition\Period\Period;
@@ -31,6 +32,7 @@ final class GetCifsIncidentsQueryHandler
         private DateUtilsInterface $dateUtils,
         private TranslatorInterface $translator,
         private NumberedRoadLabelMaker $numberedRoadLabelMaker,
+        private PeriodPublicHolidaysProvider $publicHolidaysProvider,
         private CifsFilterSet $cifsFilterSet = new CifsFilterSet(),
     ) {
     }
@@ -73,6 +75,8 @@ final class GetCifsIncidentsQueryHandler
 
             /** @var Measure $measure */
             foreach ($regulationOrder->getMeasures() as $measure) {
+                $measureType = MeasureTypeEnum::from($measure->getType());
+
                 /** @var Period[] $periods */
                 $periods = $measure->getPeriods();
 
@@ -123,12 +127,9 @@ final class GetCifsIncidentsQueryHandler
                         $dayOrder = ['everyday', ...ApplicableDayEnum::getValues()];
                         uksort($schedule, fn ($day1, $day2) => array_search($day1, $dayOrder) - array_search($day2, $dayOrder));
 
-                        $incidentPeriods[] = [
-                            'id' => $period->getUuid(),
-                            'start' => $period->getStartDateTime(),
-                            'end' => $period->getEndDateTime(),
-                            'schedule' => $schedule,
-                        ];
+                        foreach ($this->splitAroundPublicHolidays($period) as $segment) {
+                            $incidentPeriods[] = [...$segment, 'schedule' => $schedule];
+                        }
                     }
                 } else {
                     $incidentPeriods[] = [
@@ -159,12 +160,24 @@ final class GetCifsIncidentsQueryHandler
                         continue;
                     }
                     $direction = 'BOTH_DIRECTIONS';
+                    $rawGeoJSON = $location->getRawGeoJSON();
+                    $roadDirection = $location->getNamedStreet()?->getDirection() ?? $numberedRoad?->getDirection() ?? $rawGeoJSON?->getDirection();
 
-                    if ($location->getNamedStreet()) {
-                        $direction = DirectionEnum::toCifsDirection($location->getNamedStreet()->getDirection());
+                    if ($measureType === MeasureTypeEnum::ONE_WAY) {
+                        // Le sens saisi pour un sens unique est le sens autorisé : c'est le sens opposé qui est
+                        // fermé. En double sens ou sans sens (ville entière, zone), il n'y a rien à fermer.
+                        $roadDirection = DirectionEnum::opposite($roadDirection);
+
+                        if ($roadDirection === null) {
+                            continue;
+                        }
                     }
 
-                    if ($location->getRawGeoJSON()) {
+                    if ($roadDirection) {
+                        $direction = DirectionEnum::toCifsDirection($roadDirection);
+                    }
+
+                    if ($rawGeoJSON) {
                         // Simplify the geometry to a (MULTI)LINESTRING with deduplicated segments.
                         $geometry = $this->polylineMaker->attemptMergeLines($geometry);
                     }
@@ -172,9 +185,17 @@ final class GetCifsIncidentsQueryHandler
                     // Une <polyline> CIFS décrit un seul tracé continu : les tronçons connectés d'une emprise sont
                     // réunis dans une seule polyline (un incident par emprise, pas de doublon), mais des tronçons
                     // disjoints donnent chacun leur incident, sinon Waze les relie par un trait qui n'existe pas.
-                    $polylines = $this->polylineMaker->getPolylines($geometry);
+                    // Pour une emprise à sens unique, aucun tronçon n'est parcouru à rebours : ceux qui ne s'enchaînent
+                    // pas dans le sens du tracé (chaussées séparées, branche) donnent aussi chacun leur incident.
+                    $polylines = $this->polylineMaker->getPolylines($geometry, directed: $direction === 'ONE_DIRECTION');
                     $hasSeveralPolylines = \count($polylines) > 1;
-                    $measureType = MeasureTypeEnum::from($measure->getType());
+
+                    // La géométrie est stockée de A vers B. En CIFS, le sens d'un incident ONE_DIRECTION est donné
+                    // par l'ordre des points de la polyligne : pour un sens fermé de B vers A, on retourne chaque
+                    // polyline (leur rang, donc l'ID des incidents, ne change pas).
+                    if ($roadDirection === DirectionEnum::B_TO_A->value) {
+                        $polylines = array_map(self::reversePolyline(...), $polylines);
+                    }
 
                     foreach ($incidentPeriods as $incidentPeriod) {
                         foreach ($polylines as $index => $polyline) {
@@ -211,6 +232,62 @@ final class GetCifsIncidentsQueryHandler
         }
 
         return $incidents;
+    }
+
+    /**
+     * Inverse l'ordre des points d'une polyligne CIFS ("lat lon lat lon ...").
+     */
+    private static function reversePolyline(string $polyline): string
+    {
+        $points = array_chunk(explode(' ', $polyline), 2);
+
+        return implode(' ', array_merge(...array_reverse($points)));
+    }
+
+    /**
+     * CIFS ne permet pas d'exprimer d'exceptions : la période est découpée
+     * en plusieurs incidents qui excluent les jours fériés à venir.
+     */
+    private function splitAroundPublicHolidays(Period $period): array
+    {
+        $start = $period->getStartDateTime();
+        $end = $period->getEndDateTime();
+        $now = $this->dateUtils->getNow();
+        $segments = [];
+        $cursor = $start;
+
+        // Le découpage et les identifiants doivent être indépendants de la date de consultation
+        // pour respecter le contrat de stabilité des identifiants CIFS : on part de la liste
+        // complète et déterministe des jours fériés exclus (sans borner le début à aujourd'hui).
+        foreach ($this->publicHolidaysProvider->getExcludedPublicHolidays($period, limitToUpcoming: false) as $holidayStart) {
+            $holidayEnd = $holidayStart->modify('+1 day');
+
+            if ($holidayStart > $cursor) {
+                $segments[] = ['start' => $cursor, 'end' => $holidayStart];
+            }
+
+            $cursor = max($cursor, $holidayEnd);
+        }
+
+        if ($end === null || $cursor < $end) {
+            $segments[] = ['start' => $cursor, 'end' => $end];
+        }
+
+        // Le premier segment conserve l'identifiant de la période pour rester stable
+        foreach ($segments as $index => $segment) {
+            $segments[$index]['id'] = $index === 0
+                ? $period->getUuid()
+                : \sprintf('%s:%s', $period->getUuid(), $segment['start']->format('Ymd'));
+        }
+
+        // On ne publie pas les segments déjà expirés (jour férié écoulé ou période terminée),
+        // sans jamais recalculer le découpage ni les identifiants des segments encore actifs.
+        $segments = array_filter(
+            $segments,
+            static fn (array $segment): bool => $segment['end'] === null || $segment['end'] > $now,
+        );
+
+        return array_values($segments);
     }
 
     private function getSubType(?string $regulationSubject, MeasureTypeEnum $measureType): ?string

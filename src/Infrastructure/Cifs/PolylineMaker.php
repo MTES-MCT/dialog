@@ -57,9 +57,10 @@ final class PolylineMaker implements PolylineMakerInterface
      * Retourne les polylines CIFS (lat lon lat lon ...) d'une géométrie LineString ou MultiLineString.
      * ST_Multi() normalise en MultiLineString, donc les deux types sont gérés. PostGIS assure la déduplication
      * des segments identiques et ST_LineMerge chaîne les segments connectés ; les tronçons obtenus sont ensuite
-     * regroupés et parcourus par le PolylineBuilder (une polyline par groupe de tronçons connectés).
+     * regroupés et parcourus par le PolylineBuilder (une polyline par groupe de tronçons connectés), ou seulement
+     * enchaînés dans leur sens avec $directed.
      */
-    public function getPolylines(string $geometry): array
+    public function getPolylines(string $geometry, bool $directed = false): array
     {
         $rows = $this->em
             ->getConnection()
@@ -99,6 +100,6 @@ final class PolylineMaker implements PolylineMakerInterface
             $lines[] = json_decode($row['points'], true);
         }
 
-        return $this->polylineBuilder->build($lines);
+        return $this->polylineBuilder->build($lines, $directed);
     }
 }

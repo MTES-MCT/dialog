@@ -124,6 +124,108 @@ final class PolylineBuilderTest extends TestCase
         $this->assertSame(['48.0 2.0 48.1 2.0 48.2 2.0 48.1 2.0 48.10027 2.0 48.1 2.1'], $polylines);
     }
 
+    public function testDirectedSingleLineKeepsItsDirection(): void
+    {
+        $this->assertSame(
+            ['48.2 2.2 48.1 2.1 48.0 2.0'],
+            $this->builder->build([['48.2 2.2', '48.1 2.1', '48.0 2.0']], directed: true),
+        );
+    }
+
+    public function testDirectedBridgedPathKeepsItsDirectionWhateverTheOrderOfItsLines(): void
+    {
+        // Un tracé orienté de A vers B, en deux tronçons séparés par un petit trou. PostGIS ne rend pas les tronçons
+        // disjoints dans l'ordre du tracé : même quand le tronçon d'arrivée vient en premier, la polyline va de A
+        // vers B, sinon le sens de l'incident s'inverse.
+        $fromA = ['48.0 2.0', '48.1 2.1'];      // A -> P1
+        $toB = ['48.1002 2.1', '48.2 2.2'];     // P2 (à ~22 m de P1) -> B
+        $expected = ['48.0 2.0 48.1 2.1 48.1002 2.1 48.2 2.2'];
+
+        $this->assertSame($expected, $this->builder->build([$fromA, $toB], directed: true));
+        $this->assertSame($expected, $this->builder->build([$toB, $fromA], directed: true));
+    }
+
+    public function testDirectedChainedLinesGiveOnePolylineWithoutRepeatingTheJunction(): void
+    {
+        // A -> P1, P1 -> P2 puis un trou de ~22 m avant P3 -> B : un seul tracé, donné dans le désordre.
+        $this->assertSame(
+            ['48.0 2.0 48.1 2.0 48.2 2.0 48.2002 2.0 48.3 2.0'],
+            $this->builder->build(
+                [['48.2002 2.0', '48.3 2.0'], ['48.1 2.0', '48.2 2.0'], ['48.0 2.0', '48.1 2.0']],
+                directed: true,
+            ),
+        );
+    }
+
+    public function testDirectedSeparatedCarriagewaysGiveOnePolylineEach(): void
+    {
+        // Deux chaussées parallèles distantes de ~22 m, toutes deux de A vers B. En double sens elles sont reliées
+        // par un pont en une seule polyline, dont l'une est parcourue à rebours ; à sens unique, chacune garde son sens.
+        $carriageway1 = ['48.0 2.0', '48.0 2.004'];
+        $carriageway2 = ['48.0002 2.0', '48.0002 2.004'];
+
+        $this->assertSame(
+            ['48.0 2.004 48.0 2.0 48.0002 2.0 48.0002 2.004'],
+            $this->builder->build([$carriageway1, $carriageway2]),
+        );
+        $this->assertSame(
+            ['48.0 2.0 48.0 2.004', '48.0002 2.0 48.0002 2.004'],
+            $this->builder->build([$carriageway1, $carriageway2], directed: true),
+        );
+    }
+
+    public function testDirectedBranchIsNeverWalkedBack(): void
+    {
+        // Le même T que testBranchIsWalkedBackToReachTheNextOne : le tronc et une branche s'enchaînent, l'autre
+        // branche donne sa propre polyline plutôt que de faire revenir la première sur ses pas.
+        $polylines = $this->builder->build(
+            [
+                ['48.0 2.0', '48.1 2.1'], // A -> J
+                ['48.1 2.1', '48.2 2.0'], // J -> B
+                ['48.1 2.1', '48.2 2.2'], // J -> C
+            ],
+            directed: true,
+        );
+
+        $this->assertSame(['48.0 2.0 48.1 2.1 48.2 2.0', '48.1 2.1 48.2 2.2'], $polylines);
+    }
+
+    public function testDirectedNeverJumpsBackToAnotherBranchOfTheSameJunction(): void
+    {
+        // La voie se dédouble en J autour d'un îlot : deux branches courtes (~33 m). La fin de la première est à
+        // moins de 50 m du début de la seconde (J), mais y sauter ferait revenir la polyline en arrière.
+        $polylines = $this->builder->build(
+            [
+                ['48.0 2.0', '48.1 2.0'],       // A -> J
+                ['48.1 2.0', '48.1003 2.0001'], // J -> B1
+                ['48.1 2.0', '48.1003 1.9999'], // J -> B2
+            ],
+            directed: true,
+        );
+
+        $this->assertSame(['48.0 2.0 48.1 2.0 48.1003 2.0001', '48.1 2.0 48.1003 1.9999'], $polylines);
+    }
+
+    public function testDirectedLinesAreNeverReversed(): void
+    {
+        // Deux tronçons qui se font face (tous deux orientés vers la jonction) : ils ne s'enchaînent pas sans en
+        // retourner un, donc chacun garde son sens et donne sa polyline.
+        $this->assertSame(
+            ['48.0 2.0 48.1 2.1', '48.2 2.2 48.1 2.1'],
+            $this->builder->build([['48.0 2.0', '48.1 2.1'], ['48.2 2.2', '48.1 2.1']], directed: true),
+        );
+    }
+
+    public function testDirectedLoopIsWalkedOnce(): void
+    {
+        // Une boucle en deux tronçons P -> Q puis Q -> P : une seule polyline qui revient à son point de départ,
+        // sans tourner en rond.
+        $this->assertSame(
+            ['48.0 2.0 48.1 2.0 48.1 2.1 48.0 2.0'],
+            $this->builder->build([['48.0 2.0', '48.1 2.0'], ['48.1 2.0', '48.1 2.1', '48.0 2.0']], directed: true),
+        );
+    }
+
     public function testRueThomasEdison(): void
     {
         // Les 14 tronçons BD TOPO de la rue Thomas Edison (cf. PR #1661) : une seule fermeture, donc une seule

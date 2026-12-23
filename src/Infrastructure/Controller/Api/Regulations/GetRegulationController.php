@@ -125,9 +125,10 @@ final class GetRegulationController
                     property: 'subject',
                     type: 'string',
                     nullable: true,
-                    description: "Motif de l'arrêté lorsqu'il est temporaire. Valeurs possibles : "
+                    description: "Objet de l'arrêté. Valeurs possibles : "
                         . '`roadMaintenance` (travaux de voirie), `incident`, `event` (manifestation), '
-                        . '`winterMaintenance` (viabilité hivernale), `other`. `null` pour un arrêté permanent.',
+                        . '`winterMaintenance` (viabilité hivernale), `zfe` (zone à faibles émissions), `permanentRegulation` (réglementation permanente), `other`. '
+                        . 'Peut valoir `null`, notamment pour les arrêtés permanents saisis avant l\'ajout de `permanentRegulation`.',
                     example: 'roadMaintenance',
                 ),
                 new OA\Property(
@@ -172,6 +173,14 @@ final class GetRegulationController
                     example: 'https://storage.dialog.beta.gouv.fr/regulationOrder/123e4567/arrete.pdf',
                 ),
                 new OA\Property(
+                    property: 'websiteUrl',
+                    type: 'string',
+                    nullable: true,
+                    description: "Lien vers la page d'information de la collectivité sur sa zone à faibles émissions. "
+                        . 'Renseigné uniquement pour un arrêté dont le `subject` vaut `zfe`, `null` sinon.',
+                    example: 'https://www.metropole-rouen-normandie.fr/zfe',
+                ),
+                new OA\Property(
                     property: 'organization',
                     type: 'object',
                     description: "Organisation (collectivité, gestionnaire de voirie, etc.) émettrice de l'arrêté.",
@@ -209,11 +218,12 @@ final class GetRegulationController
                             new OA\Property(
                                 property: 'type',
                                 type: 'string',
-                                enum: ['alternateRoad', 'noOvertaking', 'noEntry', 'speedLimitation', 'parkingProhibited'],
+                                enum: ['alternateRoad', 'noOvertaking', 'noEntry', 'speedLimitation', 'parkingProhibited', 'oneWay'],
                                 description: 'Type de mesure : `alternateRoad` (circulation alternée), '
                                     . '`noOvertaking` (interdiction de dépasser), `noEntry` (interdiction de circuler), '
                                     . '`speedLimitation` (limitation de vitesse), `parkingProhibited` '
-                                    . '(stationnement interdit).',
+                                    . '(stationnement interdit), `oneWay` (sens unique : la circulation '
+                                    . 'n\'est autorisée que dans le sens donné par `direction`).',
                                 example: 'speedLimitation',
                             ),
                             new OA\Property(
@@ -317,6 +327,18 @@ final class GetRegulationController
                                                 ],
                                             ),
                                         ),
+                                        new OA\Property(
+                                            property: 'isPublicHolidaysExcluded',
+                                            type: 'boolean',
+                                            description: 'Vrai si la période ne s\'applique pas les jours fériés.',
+                                        ),
+                                        new OA\Property(
+                                            property: 'excludedPublicHolidays',
+                                            type: 'array',
+                                            description: 'Jours fériés exclus de la période (AAAA-MM-JJ), parmi les jours '
+                                                . 'd\'application. Pour une période sans date de fin, limités aux 12 prochains mois.',
+                                            items: new OA\Items(type: 'string', format: 'date'),
+                                        ),
                                     ],
                                 ),
                             ),
@@ -361,6 +383,16 @@ final class GetRegulationController
                                                 new OA\Property(property: 'fromRoadName', type: 'string', nullable: true, description: 'Nom de la voie transversale marquant le début (alternative à `fromHouseNumber`).'),
                                                 new OA\Property(property: 'toHouseNumber', type: 'string', nullable: true, description: 'Numéro de fin.'),
                                                 new OA\Property(property: 'toRoadName', type: 'string', nullable: true, description: 'Nom de la voie transversale marquant la fin.'),
+                                                new OA\Property(
+                                                    property: 'direction',
+                                                    type: 'string',
+                                                    enum: ['BOTH', 'A_TO_B', 'B_TO_A'],
+                                                    nullable: true,
+                                                    description: 'Sens de circulation concerné, relativement au point de début A '
+                                                        . '(`fromHouseNumber` ou `fromRoadName`) et au point de fin B (`toHouseNumber` ou `toRoadName`) : '
+                                                        . '`BOTH` (les deux sens), `A_TO_B` (de A vers B uniquement) ou `B_TO_A` (de B vers A uniquement).',
+                                                    example: 'BOTH',
+                                                ),
                                             ],
                                         ),
                                         new OA\Property(
@@ -378,6 +410,16 @@ final class GetRegulationController
                                                 new OA\Property(property: 'toPointNumber', type: 'string', nullable: true, description: 'Point de repère (PR) de fin.'),
                                                 new OA\Property(property: 'toAbscissa', type: 'integer', nullable: true, description: 'Abscisse en mètres depuis le PR de fin.'),
                                                 new OA\Property(property: 'toSide', type: 'string', nullable: true, description: 'Côté du PR de fin.'),
+                                                new OA\Property(
+                                                    property: 'direction',
+                                                    type: 'string',
+                                                    enum: ['BOTH', 'A_TO_B', 'B_TO_A'],
+                                                    nullable: true,
+                                                    description: 'Sens de circulation concerné, relativement au PR de début A '
+                                                        . '(`fromPointNumber`) et au PR de fin B (`toPointNumber`) : '
+                                                        . '`BOTH` (les deux sens), `A_TO_B` (de A vers B uniquement) ou `B_TO_A` (de B vers A uniquement).',
+                                                    example: 'BOTH',
+                                                ),
                                             ],
                                         ),
                                         new OA\Property(
@@ -390,6 +432,14 @@ final class GetRegulationController
                                             properties: [
                                                 new OA\Property(property: 'label', type: 'string', description: 'Libellé descriptif de la zone.'),
                                                 new OA\Property(property: 'exceptions', type: 'array', description: 'Emprises exclues de la restriction (« Sauf... »).', items: new OA\Items(ref: '#/components/schemas/WholeCityExceptionView')),
+                                                new OA\Property(
+                                                    property: 'direction',
+                                                    type: 'string',
+                                                    enum: ['BOTH', 'A_TO_B', 'B_TO_A'],
+                                                    description: 'Sens de circulation concerné, relativement au tracé : A est le premier point de la géométrie, B le dernier. '
+                                                        . '`BOTH` (les deux sens), `A_TO_B` ou `B_TO_A`.',
+                                                    example: 'BOTH',
+                                                ),
                                             ],
                                         ),
                                         new OA\Property(

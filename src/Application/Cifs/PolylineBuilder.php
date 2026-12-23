@@ -11,6 +11,9 @@ namespace App\Application\Cifs;
  * Les tronçons sont donc d'abord regroupés par connexité (une polyline par groupe, sinon deux emprises
  * éloignées seraient reliées par un trait qui n'existe pas), puis chaque groupe est parcouru en profondeur
  * en revenant sur ses pas pour rejoindre les branches : la polyline suit toujours les tronçons.
+ *
+ * Pour une emprise à sens unique, le sens de l'incident est donné par l'ordre des points de la polyline : le mode
+ * orienté ne parcourt aucun tronçon à rebours, quitte à donner plus de polylines (cf. buildDirected).
  */
 final class PolylineBuilder
 {
@@ -26,16 +29,22 @@ final class PolylineBuilder
     private const EARTH_RADIUS_METERS = 6371000;
 
     /**
-     * @param string[][] $lines liste de tronçons, chaque tronçon étant une liste de points "lat lon"
+     * @param string[][] $lines    liste de tronçons, chaque tronçon étant une liste de points "lat lon"
+     * @param bool       $directed emprise à sens unique, dont les tronçons sont orientés dans le sens du tracé (de A
+     *                             vers B) : aucun tronçon n'est parcouru à rebours
      *
      * @return string[] une polyline "lat lon lat lon ..." par groupe de tronçons connectés
      */
-    public function build(array $lines): array
+    public function build(array $lines, bool $directed = false): array
     {
         $lines = array_values(array_filter($lines, fn (array $points) => \count($points) >= 2));
 
         if (!$lines) {
             return [];
+        }
+
+        if ($directed) {
+            return $this->buildDirected($lines);
         }
 
         $network = $this->buildNetwork($lines);
@@ -51,6 +60,85 @@ final class PolylineBuilder
 
             [$startNode, $startPoint] = $this->findStart($network, $line);
             $polyline = $this->withoutConsecutiveDuplicates($this->walk($network, $startNode, $startPoint, $visited));
+
+            // Une polyline CIFS doit compter au moins deux points.
+            if (\count($polyline) >= 2) {
+                $polylines[] = implode(' ', $polyline);
+            }
+        }
+
+        return $polylines;
+    }
+
+    /**
+     * Mode orienté : les tronçons sont seulement enchaînés bout à bout, de la fin de l'un au début du suivant
+     * (confondus, ou séparés par un trou de moins du seuil des ponts), sans jamais être retournés ni parcourus deux
+     * fois. Ceux qui ne s'enchaînent pas dans le sens du tracé (chaussées séparées, branche d'un carrefour) donnent
+     * chacun leur polyline.
+     *
+     * @param string[][] $lines
+     *
+     * @return string[]
+     */
+    private function buildDirected(array $lines): array
+    {
+        // Extrémités de chaque tronçon : indice pair pour son début, impair pour sa fin.
+        $endpoints = [];
+
+        foreach ($lines as $line => $points) {
+            $endpoints[2 * $line] = $this->parsePoint($points[0]);
+            $endpoints[2 * $line + 1] = $this->parsePoint($points[\count($points) - 1]);
+        }
+
+        // Enchaînements possibles : la fin d'un tronçon proche du début d'un autre.
+        $links = [];
+
+        foreach ($this->closePairs($endpoints, self::GAP_TOLERANCE_METERS) as [$distance, $i, $j]) {
+            if ($i % 2 === $j % 2) {
+                continue;
+            }
+
+            [$end, $start] = $i % 2 === 1 ? [$i, $j] : [$j, $i];
+            $line = intdiv($end, 2);
+            $following = intdiv($start, 2);
+
+            // L'enchaînement doit avancer : on ne saute pas vers un tronçon qui part de plus près du début du tronçon
+            // courant que de sa fin (chaussée parallèle, autre branche du même carrefour).
+            if ($line !== $following && $distance <= $this->distanceInMeters($endpoints[2 * $line], $endpoints[$start])) {
+                $links[] = [$distance, $line, $following];
+            }
+        }
+
+        // Du plus court au plus long : chaque tronçon a au plus un suivant et un précédent, sans jamais boucler.
+        usort($links, fn (array $a, array $b) => $a <=> $b);
+        $next = [];
+        $hasPrevious = [];
+        $chain = array_keys($lines);
+
+        foreach ($links as [, $line, $following]) {
+            if (isset($next[$line]) || isset($hasPrevious[$following]) || $this->find($chain, $line) === $this->find($chain, $following)) {
+                continue;
+            }
+
+            $next[$line] = $following;
+            $hasPrevious[$following] = true;
+            $chain[$this->find($chain, $line)] = $this->find($chain, $following);
+        }
+
+        $polylines = [];
+
+        foreach (array_keys($lines) as $first) {
+            if (isset($hasPrevious[$first])) {
+                continue;
+            }
+
+            $points = [];
+
+            for ($line = $first; $line !== null; $line = $next[$line] ?? null) {
+                array_push($points, ...$lines[$line]);
+            }
+
+            $polyline = $this->withoutConsecutiveDuplicates($points);
 
             // Une polyline CIFS doit compter au moins deux points.
             if (\count($polyline) >= 2) {
@@ -221,8 +309,9 @@ final class PolylineBuilder
 
     /**
      * Choisit le départ du parcours du groupe contenant le tronçon donné : de préférence une extrémité libre
-     * (nœud de degré 1), pour qu'un tracé linéaire soit parcouru d'un bout à l'autre sans retour en arrière et en
-     * conservant son sens ; à défaut un nœud de degré impair, ce qui évite au moins un retour en arrière.
+     * (nœud de degré 1), pour qu'un tracé linéaire soit parcouru d'un bout à l'autre sans retour en arrière ; à
+     * défaut un nœud de degré impair, ce qui évite au moins un retour en arrière. Le sens du parcours n'a pas
+     * d'importance ici : les emprises à sens unique passent par le mode orienté.
      *
      * @return array{int, array{float, float}} nœud de départ et coordonnées du point de départ
      */

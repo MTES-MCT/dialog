@@ -11,6 +11,7 @@ use App\Infrastructure\Persistence\Doctrine\Fixtures\RegulationOrderRecordFixtur
 use App\Infrastructure\Persistence\Doctrine\Fixtures\StorageAreaFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class UpdateMeasureControllerTest extends AbstractWebTestCase
 {
@@ -31,6 +32,28 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(422);
 
         $this->assertSame('Cette valeur ne doit pas être vide. Cette valeur doit être l\'un des choix proposés.', $crawler->filter('#' . $formName . '_type_error')->text());
+    }
+
+    public function testExistingCritairMeasureOutsideZfeStaysEditable(): void
+    {
+        $client = $this->login();
+        $formName = 'measure_form_' . MeasureFixture::UUID_COMPLEX_VEHICLES;
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_COMPLEX_VEHICLES . '/measure/' . MeasureFixture::UUID_COMPLEX_VEHICLES . '/form');
+        $this->assertResponseStatusCodeSame(200);
+
+        // L'arrêté n'est pas une ZFE, mais sa mesure porte déjà des catégories Crit'Air :
+        // le choix reste proposé et coché pour ne pas les perdre à la modification.
+        $critair = $crawler->filter('input[name="' . $formName . '[vehicleSet][restrictedTypes][]"][value="critair"]');
+        $this->assertCount(1, $critair);
+        $this->assertSame('checked', $critair->attr('checked'));
+
+        // À la soumission, le choix Crit'Air est toujours accepté. (La réponse est une 422 pour
+        // une raison étrangère : une localisation de cette fixture sort du périmètre de l'organisation.)
+        $form = $crawler->selectButton('Valider')->form();
+        $crawler = $client->submit($form);
+        $this->assertCount(0, $crawler->filter('#' . $formName . '_vehicleSet_restrictedTypes_error'));
+        $critair = $crawler->filter('input[name="' . $formName . '[vehicleSet][restrictedTypes][]"][value="critair"]');
+        $this->assertSame('checked', $critair->attr('checked'));
     }
 
     public function testWithNegativeMaxSpeed(): void
@@ -120,7 +143,7 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $measures = $crawler->filter('[data-testid="measure"]');
 
         $this->assertSame('Rue Ardoin à Saint-Ouen-sur-Seine', $measures->eq(0)->filter('.app-card__content li')->eq(3)->text());
-        $this->assertSame('Rue Eugène Berthoud du n° 47 au n° 65 à Saint-Ouen-sur-Seine', $measures->eq(0)->filter('.app-card__content li')->eq(4)->text());
+        $this->assertSame('Rue Eugène Berthoud du n° 47 vers le n° 65 à Saint-Ouen-sur-Seine', $measures->eq(0)->filter('.app-card__content li')->eq(4)->text());
     }
 
     public function testRemoveManyLocations(): void
@@ -303,6 +326,33 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $crawler = $client->request($form->getMethod(), $form->getUri(), $values);
         $this->assertResponseStatusCodeSame(422);
         $this->assertStringStartsWith('Cette adresse n’est pas reconnue. Vérifier le nom de la voie, et les numéros de début et fin.', $crawler->filter('#' . $formName . '_locations_0_namedStreet_roadName_error')->text());
+    }
+
+    public function testGeocodingOutage(): void
+    {
+        $client = $this->login();
+        $formName = 'measure_form_' . MeasureFixture::UUID_TYPICAL;
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_TYPICAL . '/measure/' . MeasureFixture::UUID_TYPICAL . '/form');
+        $this->assertResponseStatusCodeSame(200);
+
+        $saveButton = $crawler->selectButton('Valider');
+        $form = $saveButton->form();
+        $values = $form->getPhpValues();
+        $values[$formName]['locations'][0]['namedStreet']['roadType'] = 'lane';
+        $values[$formName]['locations'][0]['namedStreet']['cityCode'] = '44195';
+        $values[$formName]['locations'][0]['namedStreet']['cityLabel'] = 'Savenay (44260)';
+        $values[$formName]['locations'][0]['namedStreet']['roadBanId'] = '44195_0137';
+        $values[$formName]['locations'][0]['namedStreet']['roadName'] = 'Route du Grand Brossais';
+        unset($values[$formName]['locations'][0]['namedStreet']['isEntireStreet']);
+        $values[$formName]['locations'][0]['namedStreet']['fromHouseNumber'] = '503'; // Mock simulates an API Adresse outage
+        $values[$formName]['locations'][0]['namedStreet']['toHouseNumber'] = '37bis';
+        // Road name is initially empty because its choices are managed via client-side JS. Need to set it back for the test.
+        $values[$formName]['locations'][2]['namedStreet']['fromRoadName'] = 'Allée Isabeau';
+        $values[$formName]['locations'][2]['namedStreet']['toRoadName'] = 'Avenue Du Cimetière';
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringStartsWith('Le service de géolocalisation est momentanément indisponible', $crawler->filter('#' . $formName . '_locations_0_namedStreet_roadName_error')->text());
     }
 
     public function testLaneWithBlankHouseNumbers(): void
@@ -569,6 +619,10 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertCount(4, $bbox);
         $this->assertSame('true', $drawMap->attr('data-draw-line-map-persisted-value'));
 
+        // Le contour du territoire de l'organisation est fourni aux cartes de dessin
+        $perimeter = json_decode($crawler->filter('[data-testid="measure"]')->attr('data-organization-perimeter'), true);
+        $this->assertSame('Polygon', $perimeter['type']);
+
         $saveButton = $crawler->selectButton('Valider');
         $form = $saveButton->form();
         $form[$formName . '[locations][0][rawGeoJSON][label]'] = 'New label';
@@ -602,7 +656,7 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(200);
     }
 
-    private function provideTestEditRawGeoJSONWithInvalidJSON(): array
+    public static function provideTestEditRawGeoJSONWithInvalidJSON(): array
     {
         return [
             'invalid-json' => ['geometry' => '{"fuoiu}'],
@@ -610,9 +664,7 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         ];
     }
 
-    /**
-     * @dataProvider provideTestEditRawGeoJSONWithInvalidJSON
-     */
+    #[DataProvider('provideTestEditRawGeoJSONWithInvalidJSON')]
     public function testEditRawGeoJSONWithInvalidJSON(string $geometry): void
     {
         $client = $this->login();

@@ -90,6 +90,7 @@
                     {{ form_row(form.dailyRange.recurrenceType) }}
                     {{ form_errors(form.dailyRange.applicableDays) }}
                 </div>
+                {{ form_row(form.isPublicHolidaysExcluded, {group_class: 'fr-checkbox-group', row_attr: {class: 'fr-my-2w'}}) }}
                 <div
                     data-controller="form-collection"
                     data-form-collection-prototype-key-value="timeSlot"
@@ -783,11 +784,13 @@
                                     pointRoadBanId: form.namedStreet.toRoadBanId,
                                     pointRoadName: form.namedStreet.toRoadName,
                                 } only %}
-                                {{ form_row(form.namedStreet.direction, {
-                                    group_class: 'fr-select-group',
-                                    widget_class: 'fr-select',
-                                }) }}
                             </fieldset>
+
+                            {# Hors du bloc des points : le sens se saisit aussi pour une voie entière #}
+                            {{ form_row(form.namedStreet.direction, {
+                                group_class: 'fr-select-group',
+                                widget_class: 'fr-select',
+                            }) }}
                         </div>
                     </fieldset>
 
@@ -844,6 +847,7 @@
                         {% if organizationBbox %}data-draw-line-map-org-bbox-json-value='{{ [organizationBbox.minLon, organizationBbox.minLat, organizationBbox.maxLon, organizationBbox.maxLat]|json_encode }}'{% endif %}
                         data-draw-line-map-persisted-value="{{ locationPersisted ? 'true' : 'false' }}"
                         data-draw-line-map-measure-type-value="{{ measureType }}"
+                        data-draw-line-map-direction-field-value="{{ form.rawGeoJSON.direction.vars.id }}"
                         data-draw-line-map-search-api-url-value="{{ apiAdresseBaseUrl }}/geocodage/search/"
                         data-draw-line-map-start-value='{{ {
                             "label": "regulation.location.raw_geojson.draw_line_map.draw.start"|trans,
@@ -927,6 +931,16 @@
                                 class="draw-line-map-container"
                             ></div>
                         </div>
+
+                        {{ form_row(form.rawGeoJSON.direction, {
+                            group_class: 'fr-select-group',
+                            widget_class: 'fr-select',
+                            attr: {
+                                'data-form-reveal-target': 'formControl',
+                                'data-value': 'rawGeoJSON',
+                                'disabled': not isRawGeoJSON,
+                            },
+                        }) }}
 
                         <details class="draw-line-map-geojson" open>
                             <summary class="draw-line-map-geojson__summary">
@@ -1344,8 +1358,9 @@
                                 pointRoadBanId: form.namedStreet.toRoadBanId,
                                 pointRoadName: form.namedStreet.toRoadName,
                             } only %}
-                            {{ form_row(form.namedStreet.direction, { group_class: 'fr-select-group', widget_class: 'fr-select' }) }}
                         </fieldset>
+
+                        {{ form_row(form.namedStreet.direction, { group_class: 'fr-select-group', widget_class: 'fr-select' }) }}
                     </div>
                 </fieldset>
             </div>
@@ -1450,8 +1465,10 @@
 
 <turbo-frame id="{{ frame }}">
     {# Ville de l'établissement de l'organisation : repli de centrage des cartes de dessin
-       quand l'étendue administrative de l'organisation n'est pas disponible. #}
-    <div class="app-card app-card--raised app-card--with-full-background fr-mt-3w" data-testid="measure" data-organization-city-label="{{ organizationCityLabel|default('') }}">
+       quand l'étendue administrative de l'organisation n'est pas disponible.
+       Contour du territoire de l'organisation (GeoJSON) : affiché en filigrane sur les cartes
+       de dessin, posé une seule fois ici plutôt que sur chaque carte. #}
+    <div class="app-card app-card--raised app-card--with-full-background fr-mt-3w" data-testid="measure" data-organization-city-label="{{ organizationCityLabel|default('') }}"{% if organizationPerimeter|default %} data-organization-perimeter="{{ organizationPerimeter }}"{% endif %}>
         <div class="app-card__header">
             <h3 class="app-card__title fr-h4 fr-mb-0">
                 {{ 'regulation.measure.card.title'|trans }}
@@ -1465,7 +1482,7 @@
             {# L'id du formulaire et ceux de ses champs dérivent de son nom, propre à chaque mesure (voir MeasureFormType::getName) #}
             {{ form_start(form, {attr: {
                 id: form.vars.id,
-                'data-controller': 'unsaved-changes',
+                'data-controller': 'unsaved-changes one-way-direction',
                 'data-unsaved-changes-message-value': 'common.unsaved_changes.warning'|trans,
                 'data-unsaved-changes-tracking-name-value': 'mesure',
             }}) }}
@@ -1488,6 +1505,7 @@
                         {{ form_errors(form) }}
 
                         <div data-controller="form-reveal">
+                            {# Le type pilote aussi les selects « Sens concerné » : « Double sens » en est retiré pour un sens unique #}
                             {{ form_row(form.type, {
                                 group_class: 'fr-select-group',
                                 widget_class: 'fr-select',
@@ -1496,6 +1514,10 @@
                                     'data-condition-equals-value': 'speedLimitation',
                                     'data-action':
                                     'change->condition#dispatchFromInputChange condition:yes->form-reveal#open condition:no->form-reveal#close',
+                                },
+                                attr: {
+                                    'data-one-way-direction-target': 'type',
+                                    'data-action': 'change->one-way-direction#refresh',
                                 },
                             }) }}
 
@@ -1515,7 +1537,7 @@
                             }) }}
                         </div>
 
-                        {% include 'regulation/_vehicle_set_form.html.twig' with { form: form.vehicleSet, index: 0 } only %}
+                        {% include 'regulation/_vehicle_set_form.html.twig' with { form: form.vehicleSet, index: 0, isZfe: regulationOrderRecord.regulationOrder.isZfe } only %}
                     </div>
                 </div>
 

@@ -1,28 +1,27 @@
 {
     "devDependencies": {
-        "@babel/core": "^7.17.0",
-        "@babel/preset-env": "^7.16.0",
+        "@babel/core": "^8.1.8",
+        "@babel/preset-env": "^8.1.5",
         "@hotwired/stimulus": "^3.0.0",
-        "@hotwired/turbo": "^7.0.1",
+        "@hotwired/turbo": "^8.0.23",
         "@symfony/stimulus-bridge": "^3.2.0",
         "@symfony/stimulus-bundle": "file:vendor/symfony/stimulus-bundle/assets",
         "@symfony/ux-turbo": "file:vendor/symfony/ux-turbo/assets",
-        "@symfony/webpack-encore": "^5.3",
+        "@symfony/webpack-encore": "^7.2.1",
+        "babel-plugin-polyfill-corejs3": "^1.0.0",
         "core-js": "^3.23.0",
         "dotenv": "^16.3.1",
-        "file-loader": "^6.0.0",
-        "husky": "^8.0.3",
-        "idiomorph": "^0.3.0",
+        "husky": "^9.1.7",
+        "idiomorph": "^0.8.0",
+        "lightningcss": "^1.33.0",
         "maplibre-gl": "^5.14.0",
         "playwright": "^1.60.0",
-        "purgecss-webpack-plugin": "^5.0.0",
-        "regenerator-runtime": "^0.13.9",
+        "purgecss-webpack-plugin": "^9.1.0",
         "sass": "^1.56.1",
         "sass-loader": "^16.0",
         "vitest": "^4.1.5",
         "webpack": "^5.74.0",
-        "webpack-cli": "^6.0",
-        "webpack-notifier": "^1.15.0"
+        "webpack-cli": "^6.0"
     },
     "private": true,
     "scripts": {
@@ -33,8 +32,8 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "scalingo-postbuild": "make scalingo-node-postbuild BIN_NPM=npm",
-        "prepare": "husky install",
-        "blog_install": "cd blog && npm install",
+        "prepare": "husky",
+        "blog_install": "cd blog && npm ci",
         "blog_build": "cd blog && npm run build && npm run postbuild"
     },
     "dependencies": {
@@ -42,9 +41,15 @@
         "carte-facile": "^0.8.3",
         "choices.js": "^11.2.2",
         "quill": "^2.0.3",
-        "remixicon": "^2.5.0"
+        "remixicon": "^4.9.1"
     },
     "engines": {
         "node": "24"
+    },
+    "browserslist": [
+        "defaults"
+    ],
+    "overrides": {
+        "css-what": "^8.1.0"
     }
 }

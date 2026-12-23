@@ -50,14 +50,14 @@ final class GeneralInfoFormType extends AbstractType
                 ],
             )
             ->add(
-                'category',
-                ChoiceType::class,
-                options: $this->getCategoryOptions(),
-            )
-            ->add(
                 'subject',
                 ChoiceType::class,
                 options: $this->getSubjectOptions(),
+            )
+            ->add(
+                'category',
+                ChoiceType::class,
+                options: $this->getCategoryOptions(),
             )
             ->add(
                 'regulationOrderTemplateUuid',
@@ -109,13 +109,25 @@ final class GeneralInfoFormType extends AbstractType
     }
 
     /**
-     * Cette méthode met à jour les valeurs de l'input en fonction du résultat de l'API,
-     * afin d'éviter l'erreur "Le choix sélectionné est invalide".
+     * Les modèles proposés dépendent de l'organisation et sont rechargés côté client : la valeur
+     * soumise peut être absente des choix initiaux. On l'y ajoute pour éviter l'erreur
+     * « Le choix sélectionné est invalide ».
+     *
+     * Les autres options du champ (libellé, aide, caractère facultatif, choix initiaux) sont
+     * conservées : sans elles, le formulaire ré-affiché après une erreur de validation présente
+     * une liste obligatoire sans choix valide, qui empêche de le soumettre à nouveau.
      */
     public function onPreSubmit(FormEvent $event): void
     {
-        $input = $event->getData()['regulationOrderTemplateUuid'];
-        $event->getForm()->add('regulationOrderTemplateUuid', ChoiceType::class, ['choices' => [$input]]);
+        $form = $event->getForm();
+        $input = $event->getData()['regulationOrderTemplateUuid'] ?? '';
+        $options = $form->get('regulationOrderTemplateUuid')->getConfig()->getOptions();
+
+        if ($input !== '' && !\in_array($input, $options['choices'], true)) {
+            $options['choices'][$input] = $input;
+        }
+
+        $form->add('regulationOrderTemplateUuid', ChoiceType::class, $options);
     }
 
     private function getCategoryOptions(): array
@@ -125,7 +137,7 @@ final class GeneralInfoFormType extends AbstractType
         ];
 
         foreach (RegulationOrderCategoryEnum::cases() as $case) {
-            $choices[\sprintf('regulation.category.%s', $case->value)] = $case->value;
+            $choices[\sprintf('regulation.general_info.category.%s', $case->value)] = $case->value;
         }
 
         return [
@@ -146,6 +158,13 @@ final class GeneralInfoFormType extends AbstractType
 
         return [
             'choices' => $choices,
+            // Chaque option porte la nature d'arrêté déduite de l'objet : le contrôleur
+            // Stimulus subject-category s'en sert pour pré-remplir le champ « Nature de l'arrêté ».
+            'choice_attr' => static function (string $value): array {
+                $impliedCategory = RegulationSubjectEnum::tryFrom($value)?->getImpliedCategory();
+
+                return $impliedCategory ? ['data-category' => $impliedCategory->value] : [];
+            },
             'label' => 'regulation.general_info.subject',
             'required' => false,
         ];

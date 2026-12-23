@@ -18,13 +18,13 @@ enum CritairEnum: string
     public static function critairCases(): array
     {
         return [
-            'Sans vignette' => CritairEnum::CRITAIR_WITHOUT,
+            'Non classé' => CritairEnum::CRITAIR_WITHOUT,
             5 => CritairEnum::CRITAIR_5,
             4 => CritairEnum::CRITAIR_4,
             3 => CritairEnum::CRITAIR_3,
             2 => CritairEnum::CRITAIR_2,
             1 => CritairEnum::CRITAIR_1,
-            '0 / VE' => CritairEnum::CRITAIR_0,
+            '0 (Véhicule électrique)' => CritairEnum::CRITAIR_0,
         ];
     }
 

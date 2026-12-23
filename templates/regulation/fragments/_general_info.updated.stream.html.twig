@@ -9,8 +9,9 @@
 </turbo-stream>
 
 {# La catégorie conditionne l'affichage des dates de fin dans les formulaires
-   de mesure : on re-rend les blocs concernés pour éviter un état périmé. #}
-{% if categoryChanged %}
+   de mesure, et l'objet ZFE les choix qu'ils proposent : on re-rend les blocs
+   concernés pour éviter un état périmé. #}
+{% if measureFormsOutdated %}
     {% for measure in measures %}
         <turbo-stream action="replace" target="block_measure_{{ measure.uuid }}">
             <template>
@@ -26,6 +27,20 @@
             {% else %}
                 {{ render(path('fragment_regulations_measure_add', { uuid: generalInfo.uuid })) }}
             {% endif %}
+        </template>
+    </turbo-stream>
+{% endif %}
+
+{# Le bloc « Site de la collectivité » n'existe que pour un arrêté ZFE : il suit l'objet de l'arrêté #}
+{% if zfeChanged %}
+    <turbo-stream action="replace" target="block_website_url">
+        <template>
+            {% include 'regulation/fragments/_website_url.html.twig' with {
+                uuid: generalInfo.uuid,
+                isZfe: generalInfo.subject == 'zfe',
+                websiteUrl: generalInfo.websiteUrl,
+                canEdit,
+            } only %}
         </template>
     </turbo-stream>
 {% endif %}

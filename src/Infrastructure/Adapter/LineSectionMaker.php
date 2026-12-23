@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapter;
 
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\LineOrienterInterface;
 use App\Application\LineSectionMakerInterface;
 use App\Domain\Geography\Coordinates;
 use Doctrine\ORM\EntityManagerInterface;
@@ -13,6 +14,7 @@ final class LineSectionMaker implements LineSectionMakerInterface
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
+        private readonly LineOrienterInterface $lineOrienter,
     ) {
     }
 
@@ -185,7 +187,8 @@ final class LineSectionMaker implements LineSectionMakerInterface
             ],
         );
         if ($row && isset($row['geom'])) {
-            return $row['geom'];
+            // La section brute suit l'orientation des tronçons source : on l'oriente de A vers B.
+            return $this->lineOrienter->orient($row['geom'], $fromCoords, $toCoords);
         }
 
         $msg = \sprintf(

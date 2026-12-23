@@ -117,8 +117,16 @@ final class OrganizationCrudController extends AbstractCrudController
     {
         $entity = $context->getEntity()->getInstance();
 
-        $this->commandBus->handle(new SyncOrganizationAdministrativeBoundariesCommand($entity->getUuid()));
-        $this->addFlash('success', 'La synchronisation de la géométrie a été effectuée avec succès.');
+        $isSynced = $this->commandBus->handle(new SyncOrganizationAdministrativeBoundariesCommand($entity->getUuid()));
+
+        if ($isSynced) {
+            $this->addFlash('success', 'La synchronisation de la géométrie a été effectuée avec succès.');
+        } else {
+            $this->addFlash('danger', \sprintf(
+                'Aucun contour géographique n\'a pu être récupéré pour le code territorial %s. Vérifiez le code saisi.',
+                $entity->getCodeWithType(),
+            ));
+        }
 
         $fallbackUrl = $context->getReferrer()
             ?? $this->urlGenerator->generate('app_admin', [

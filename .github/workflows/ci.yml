@@ -1,5 +1,7 @@
 name: CI
 on: [push]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,6 +44,11 @@ jobs:
         with:
           php-version: '8.4'
 
+      # Babel 8 (Encore 7) requiert Node.js ^22.18 || ^24.11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Get Composer Cache Directory
         id: composer-cache
         run: |
@@ -68,7 +75,7 @@ jobs:
           echo "DATABASE_URL=postgresql://dialog:dialog@localhost:5432/dialog" >> .env
           echo "BDTOPO_2025_DATABASE_URL=${{ secrets.BDTOPO_2025_DATABASE_URL }}" >> .env
           echo "BDTOPO_2025_2_DATABASE_URL=${{ secrets.BDTOPO_2025_2_DATABASE_URL }}" >> .env
-          echo "BDTOPO_DATABASE_URL=${{ secrets.BDTOPO_2025_DATABASE_URL }}" >> .env
+          echo 'BDTOPO_DATABASE_URL=${{ vars.BDTOPO_DATABASE_URL }}' >> .env
           echo "METABASE_DATABASE_URL=postgresql://dialog:dialog@localhost:5432/dialog" >> .env
           echo "REDIS_URL=redis://localhost:6379" >> .env
           echo "APP_STORAGE_SOURCE=memory.storage" >> .env
@@ -90,3 +97,19 @@ jobs:
           name: test-logfile
           path: var/log/test.log
           retention-days: 7
+
+  # Tests Python des scripts tools/ (BD TOPO...) : réseau, 7z et S3 sont simulés.
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: pip install requests
+
+      - name: Run tools tests
+        run: make test_tools

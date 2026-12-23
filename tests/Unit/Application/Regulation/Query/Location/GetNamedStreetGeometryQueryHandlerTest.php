@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Application\Regulation\Query\Location;
 
 use App\Application\Exception\EmptyRoadBanIdException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\LaneGeocodingFailureException;
 use App\Application\LaneSectionMakerInterface;
+use App\Application\LineOrienterInterface;
 use App\Application\Regulation\Command\Location\SaveNamedStreetCommand;
 use App\Application\Regulation\Query\Location\GetNamedStreetGeometryQuery;
 use App\Application\Regulation\Query\Location\GetNamedStreetGeometryQueryHandler;
@@ -32,11 +34,13 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
     private string $geometry;
     private $roadGeocoder;
     private $laneSectionMaker;
+    private $lineOrienter;
 
     public function setUp(): void
     {
         $this->roadGeocoder = $this->createMock(RoadGeocoderInterface::class);
         $this->laneSectionMaker = $this->createMock(LaneSectionMakerInterface::class);
+        $this->lineOrienter = $this->createMock(LineOrienterInterface::class);
 
         $this->cityCode = '44195';
         $this->cityLabel = 'Savenay';
@@ -67,7 +71,6 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
                 $this->roadBanId,
                 $this->roadName,
                 $this->cityCode,
-                $this->direction,
                 null,
                 $this->fromHouseNumber,
                 null,
@@ -80,6 +83,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -118,9 +122,17 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
             ->expects(self::never())
             ->method('computeSection');
 
+        // Voie entière : la géométrie complète est orientée de façon déterministe (A à l'ouest)
+        $this->lineOrienter
+            ->expects(self::once())
+            ->method('normalize')
+            ->with($this->geometry)
+            ->willReturn('normalized');
+
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -133,7 +145,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
 
         $result = $handler(new GetNamedStreetGeometryQuery($saveNamedStreetCommand));
 
-        $this->assertSame($this->geometry, $result);
+        $this->assertSame('normalized', $result);
     }
 
     public function testGetWithGeometry(): void
@@ -151,6 +163,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -187,7 +200,6 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
                 $this->roadBanId,
                 $this->roadName,
                 $this->cityCode,
-                $this->direction,
                 null,
                 $this->fromHouseNumber,
                 null,
@@ -200,6 +212,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand($namedStreet);
@@ -249,6 +262,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand($namedStreet);
@@ -283,7 +297,6 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
                 $this->roadBanId,
                 $this->roadName,
                 $this->cityCode,
-                $this->direction,
                 $fromCoords,
                 null,
                 null,
@@ -296,6 +309,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -329,6 +343,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -344,9 +359,33 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler(new GetNamedStreetGeometryQuery($saveNamedStreetCommand));
     }
 
-    /**
-     * @dataProvider roadBanIdDataProvider
-     */
+    public function testStartWithoutEnd(): void
+    {
+        $this->expectException(LaneGeocodingFailureException::class);
+
+        $this->roadGeocoder
+            ->expects(self::once())
+            ->method('computeRoadLine')
+            ->willReturn('{"type":"LineString","coordinates":[[1,2],[3,4]]}');
+
+        $this->laneSectionMaker
+            ->expects(self::never())
+            ->method('computeSection');
+
+        $handler = new GetNamedStreetGeometryQueryHandler($this->roadGeocoder, $this->laneSectionMaker, $this->lineOrienter);
+
+        $command = new SaveNamedStreetCommand();
+        $command->roadType = RoadTypeEnum::LANE->value;
+        $command->cityCode = $this->cityCode;
+        $command->cityLabel = $this->cityLabel;
+        $command->roadName = $this->roadName;
+        $command->roadBanId = $this->roadBanId;
+        $command->fromHouseNumber = '10';
+
+        $handler(new GetNamedStreetGeometryQuery($command));
+    }
+
+    #[DataProvider('roadBanIdDataProvider')]
     public function testRoadBanIsFilled(
         ?string $roadBanId,
         ?string $fromRoadName,
@@ -374,6 +413,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -432,7 +472,6 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
                 $this->roadBanId,
                 $this->roadName,
                 $this->cityCode,
-                $this->direction,
                 null,
                 null,
                 $fromRoadBanId,
@@ -445,6 +484,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -484,6 +524,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();
@@ -519,6 +560,7 @@ final class GetNamedStreetGeometryQueryHandlerTest extends TestCase
         $handler = new GetNamedStreetGeometryQueryHandler(
             $this->roadGeocoder,
             $this->laneSectionMaker,
+            $this->lineOrienter,
         );
 
         $saveNamedStreetCommand = new SaveNamedStreetCommand();

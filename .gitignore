@@ -17,12 +17,14 @@
 
 ###> symfony/phpunit-bridge ###
 .phpunit.result.cache
+/.phpunit.cache/
 /phpunit.xml
 ###< symfony/phpunit-bridge ###
 
 ###> phpunit/phpunit ###
 /phpunit.xml
 .phpunit.result.cache
+/.phpunit.cache/
 ###< phpunit/phpunit ###
 
 coverage.xml
@@ -48,3 +50,6 @@ tests/tmp
 docker-compose.override.yml
 tools/__pycache__/
 dump/
+
+# Python
+__pycache__/

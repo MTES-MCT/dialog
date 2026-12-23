@@ -154,9 +154,10 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
                 'FO2/2030',
                 RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
                 'Interdiction de circuler',
-                RegulationSubjectEnum::OTHER->value,
-                'Trou en formation',
+                RegulationSubjectEnum::ZFE->value,
+                null,
                 $this->regulationOrderTemplate,
+                'https://www.exemple.fr/zfe',
             );
 
         $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
@@ -188,10 +189,12 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
         $command->identifier = 'FO2/2030';
         $command->organization = $organization;
         $command->category = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
-        $command->subject = RegulationSubjectEnum::OTHER->value;
+        $command->subject = RegulationSubjectEnum::ZFE->value;
+        // Nettoyé : le texte libre ne vaut que pour l'objet « Autre »
         $command->otherCategoryText = 'Trou en formation';
         $command->title = 'Interdiction de circuler';
         $command->regulationOrderTemplateUuid = '92fc487a-b795-4583-88e6-0b83d23910cc';
+        $command->websiteUrl = 'https://www.exemple.fr/zfe';
 
         $result = $handler($command);
         $this->assertSame($regulationOrderRecord, $result);

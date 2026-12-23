@@ -43,6 +43,7 @@ final class DuplicateMeasureCommandHandler
             $cmd->endTime = $period->getEndDateTime();
             $cmd->recurrenceType = $period->getRecurrenceType();
             $cmd->isPermanent = $originalRegulationOrder->isPermanent();
+            $cmd->isPublicHolidaysExcluded = $period->isPublicHolidaysExcluded();
 
             $dailyRange = $period->getDailyRange();
             if ($dailyRange) {
@@ -108,6 +109,7 @@ final class DuplicateMeasureCommandHandler
                 // Tracé dessiné, dont les exceptions sont soustraites à l'enregistrement. Repli sur
                 // la géométrie de la localisation pour les tracés antérieurs aux exceptions.
                 $cmd->rawGeoJSON->geometry = $rawGeoJSON->getGeometry() ?? $location->getGeometry();
+                $cmd->rawGeoJSON->direction = $rawGeoJSON->getDirection();
                 $cmd->rawGeoJSON->exceptions = $this->duplicateExceptions($location);
             } elseif ($zone = $location->getZone()) {
                 $cmd->zone = new SaveZoneCommand();

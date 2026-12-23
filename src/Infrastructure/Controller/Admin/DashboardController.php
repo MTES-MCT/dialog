@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Controller\Admin;
 
+use App\Application\QueryBusInterface;
+use App\Application\Statistics\Query\GetDashboardStatisticsQuery;
 use App\Domain\Organization\ApiClient;
 use App\Domain\Regulation\RegulationOrderTemplate;
 use App\Domain\User\Feedback;
@@ -15,15 +17,30 @@ use App\Domain\User\User;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Dashboard;
 use EasyCorp\Bundle\EasyAdminBundle\Config\MenuItem;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractDashboardController;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 final class DashboardController extends AbstractDashboardController
 {
+    public function __construct(
+        private readonly QueryBusInterface $queryBus,
+        private readonly RequestStack $requestStack,
+    ) {
+    }
+
     #[Route('/admin', name: 'app_admin')]
     public function index(): Response
     {
-        return $this->render('admin/index.html.twig');
+        // Filtre par période. La signature héritée d'EasyAdmin ne reçoit pas la requête en argument.
+        $query = $this->requestStack->getCurrentRequest()->query;
+
+        return $this->render('admin/index.html.twig', [
+            'stats' => $this->queryBus->handle(new GetDashboardStatisticsQuery(
+                from: $query->getString('from'),
+                to: $query->getString('to'),
+            )),
+        ]);
     }
 
     public function configureDashboard(): Dashboard

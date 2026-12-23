@@ -19,10 +19,10 @@ security:
             provider: api_client
             custom_authenticator:
                 - App\Infrastructure\Security\Authenticator\ApiClientAuthenticator
-        # Public MVT tiles: keep stateless so no PHPSESSID cookie is emitted,
+        # Public MVT tiles and zone perimeters: keep stateless so no PHPSESSID cookie is emitted,
         # allowing shared caches (browser, CDN) to cache responses freely.
         tiles:
-            pattern: ^/carte/tiles/
+            pattern: ^/carte/(tiles/|zones\.geojson$)
             security: false
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js)/

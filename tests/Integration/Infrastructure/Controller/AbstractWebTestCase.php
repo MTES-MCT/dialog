@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Controller;
 
+use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Domain\Regulation\Enum\RegulationSubjectEnum;
+use App\Infrastructure\Persistence\Doctrine\Fixtures\OrganizationFixture;
 use App\Infrastructure\Persistence\Doctrine\Fixtures\UserFixture;
 use App\Infrastructure\Security\Provider\LocalPasswordUserProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -23,6 +26,25 @@ abstract class AbstractWebTestCase extends WebTestCase
         $client->loginUser($user);
 
         return $client;
+    }
+
+    /**
+     * Crée un arrêté ZFE (aucune fixture n'en contient) et retourne l'UUID de son enregistrement.
+     */
+    protected function createZfeRegulation(KernelBrowser $client): string
+    {
+        $crawler = $client->request('GET', '/regulations/add');
+        $form = $crawler->selectButton('Continuer')->form();
+        $form['general_info_form[identifier]'] = 'ZFE/2023';
+        $form['general_info_form[organization]'] = OrganizationFixture::SEINE_SAINT_DENIS_ID;
+        $form['general_info_form[title]'] = 'Zone à faibles émissions';
+        $form['general_info_form[subject]'] = RegulationSubjectEnum::ZFE->value;
+        $form['general_info_form[category]'] = RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value;
+        $client->submit($form);
+        $this->assertResponseStatusCodeSame(303);
+
+        // Redirection vers /regulations/{uuid}
+        return basename((string) $client->getResponse()->headers->get('Location'));
     }
 
     protected function assertMetaTitle(string $title, Crawler $crawler): void

@@ -7,14 +7,15 @@ namespace App\Tests\Unit\Infrastructure\Adapter;
 use App\Application\Exception\AbscissaOutOfRangeException;
 use App\Application\Exception\EndAbscissaOutOfRangeException;
 use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\Exception\RoadGeocodingFailureException;
 use App\Application\Exception\StartAbscissaOutOfRangeException;
 use App\Application\LineSectionMakerInterface;
 use App\Application\RoadGeocoderInterface;
 use App\Domain\Geography\Coordinates;
-use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Infrastructure\Adapter\RoadSectionMaker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class RoadSectionMakerTest extends TestCase
@@ -42,7 +43,6 @@ final class RoadSectionMakerTest extends TestCase
         $toPointNumber = '5';
         $toAbscissa = 150;
         $toSide = 'U';
-        $direction = DirectionEnum::BOTH->value;
 
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
@@ -50,15 +50,34 @@ final class RoadSectionMakerTest extends TestCase
             $lineSectionMaker,
             $geocoder,
         );
+        $matcher = self::exactly(2);
 
         $geocoder
-            ->expects(self::exactly(2))
-            ->method('computeReferencePoint')
-            ->withConsecutive(
-                [$roadType, $administrator, $roadNumber, $fromDepartmentCode, $fromPointNumber, $fromSide, $fromAbscissa],
-                [$roadType, $administrator, $roadNumber, $toDepartmentCode, $toPointNumber, $toSide, $toAbscissa],
-            )
-            ->willReturnOnConsecutiveCalls($this->fromCoords, $this->toCoords);
+            ->expects($matcher)
+            ->method('computeReferencePoint')->willReturnCallback(function (...$parameters) use ($matcher, $roadType, $administrator, $roadNumber, $fromDepartmentCode, $fromPointNumber, $fromSide, $fromAbscissa, $toDepartmentCode, $toPointNumber, $toSide, $toAbscissa) {
+                if ($matcher->numberOfInvocations() === 1) {
+                    $this->assertEquals($roadType, $parameters[0]);
+                    $this->assertEquals($administrator, $parameters[1]);
+                    $this->assertEquals($roadNumber, $parameters[2]);
+                    $this->assertEquals($fromDepartmentCode, $parameters[3]);
+                    $this->assertEquals($fromPointNumber, $parameters[4]);
+                    $this->assertEquals($fromSide, $parameters[5]);
+                    $this->assertEquals($fromAbscissa, $parameters[6]);
+
+                    return $this->fromCoords;
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    $this->assertEquals($roadType, $parameters[0]);
+                    $this->assertEquals($administrator, $parameters[1]);
+                    $this->assertEquals($roadNumber, $parameters[2]);
+                    $this->assertEquals($toDepartmentCode, $parameters[3]);
+                    $this->assertEquals($toPointNumber, $parameters[4]);
+                    $this->assertEquals($toSide, $parameters[5]);
+                    $this->assertEquals($toAbscissa, $parameters[6]);
+
+                    return $this->toCoords;
+                }
+            });
 
         $lineSectionMaker
             ->expects(self::once())
@@ -81,7 +100,6 @@ final class RoadSectionMakerTest extends TestCase
                 $toPointNumber,
                 $toSide,
                 $toAbscissa,
-                $direction,
             ),
         );
     }
@@ -102,7 +120,6 @@ final class RoadSectionMakerTest extends TestCase
         $toPointNumber = '5';
         $toAbscissa = 150;
         $toSide = 'U';
-        $direction = DirectionEnum::BOTH->value;
 
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
@@ -134,7 +151,6 @@ final class RoadSectionMakerTest extends TestCase
             $toPointNumber,
             $toSide,
             $toAbscissa,
-            $direction,
         );
     }
 
@@ -154,7 +170,6 @@ final class RoadSectionMakerTest extends TestCase
         $toPointNumber = '5';
         $toAbscissa = 15000000;
         $toSide = 'U';
-        $direction = DirectionEnum::BOTH->value;
 
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
@@ -168,7 +183,7 @@ final class RoadSectionMakerTest extends TestCase
             ->expects($matcher)
             ->method('computeReferencePoint')
             ->willReturnCallback(function () use ($matcher, $roadType) {
-                if ($matcher->getInvocationCount() === 1) {
+                if ($matcher->numberOfInvocations() === 1) {
                     return $this->fromCoords;
                 }
 
@@ -192,7 +207,6 @@ final class RoadSectionMakerTest extends TestCase
             $toPointNumber,
             $toSide,
             $toAbscissa,
-            $direction,
         );
     }
 
@@ -212,7 +226,6 @@ final class RoadSectionMakerTest extends TestCase
         $toPointNumber = '5';
         $toAbscissa = 150;
         $toSide = 'U';
-        $direction = DirectionEnum::BOTH->value;
 
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
@@ -226,7 +239,7 @@ final class RoadSectionMakerTest extends TestCase
             ->expects($matcher)
             ->method('computeReferencePoint')
             ->willReturnCallback(function () use ($matcher) {
-                if ($matcher->getInvocationCount() === 1) {
+                if ($matcher->numberOfInvocations() === 1) {
                     return $this->fromCoords;
                 }
                 throw new GeocodingFailureException('oops');
@@ -249,7 +262,6 @@ final class RoadSectionMakerTest extends TestCase
             $toPointNumber,
             $toSide,
             $toAbscissa,
-            $direction,
         );
     }
 
@@ -269,7 +281,6 @@ final class RoadSectionMakerTest extends TestCase
         $toPointNumber = '5';
         $toAbscissa = 150;
         $toSide = 'U';
-        $direction = DirectionEnum::BOTH->value;
 
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
@@ -301,90 +312,59 @@ final class RoadSectionMakerTest extends TestCase
             $toPointNumber,
             $toSide,
             $toAbscissa,
-            $direction,
         );
     }
 
-    private function provideTestComputeSectionDirection(): array
+    public static function provideGeocodingUnavailable(): array
     {
-        $this->setUp();
-
-        $fromCoords = $this->fromCoords;
-        $toCoords = $this->toCoords;
-
         return [
-            'both' => [
-                'direction' => DirectionEnum::BOTH->value,
-                'fromCoords' => $fromCoords,
-                'toCoords' => $toCoords,
-            ],
-            'ab' => [
-                'direction' => DirectionEnum::A_TO_B->value,
-                'fromCoords' => $fromCoords,
-                'toCoords' => $toCoords,
-            ],
-            'ba' => [
-                'direction' => DirectionEnum::B_TO_A->value,
-                'fromCoords' => $toCoords,
-                'toCoords' => $fromCoords,
-            ],
+            'fromPoint' => [1],
+            'toPoint' => [2],
+            'lineSection' => [3],
         ];
     }
 
-    /**
-     * @dataProvider provideTestComputeSectionDirection
-     */
-    public function testComputeSectionDirection(string $direction, Coordinates $fromCoords, Coordinates $toCoords): void
+    #[DataProvider('provideGeocodingUnavailable')]
+    public function testComputeSectionGeocodingUnavailableIsRethrown(int $failingCall): void
     {
-        $fullDepartmentalRoadGeometry = 'geometry';
-        $roadType = RoadTypeEnum::DEPARTMENTAL_ROAD->value;
-        $administrator = 'Ardèche';
-        $roadNumber = 'D110';
-        $fromDepartmentCode = null;
-        $fromPointNumber = '1';
-        $fromSide = 'U';
-        $fromAbscissa = 0;
-        $toDepartmentCode = null;
-        $toPointNumber = '5';
-        $toAbscissa = 150;
-        $toSide = 'U';
-
+        $error = new GeocodingUnavailableException('outage');
         $lineSectionMaker = $this->createMock(LineSectionMakerInterface::class);
         $geocoder = $this->createMock(RoadGeocoderInterface::class);
-        $roadSectionMaker = new RoadSectionMaker(
-            $lineSectionMaker,
-            $geocoder,
-        );
+        $roadSectionMaker = new RoadSectionMaker($lineSectionMaker, $geocoder);
 
+        $calls = 0;
         $geocoder
-            ->expects(self::exactly(2))
             ->method('computeReferencePoint')
-            ->withConsecutive(
-                [$roadType, $administrator, $roadNumber, $fromDepartmentCode, $fromPointNumber, $fromSide, $fromAbscissa],
-                [$roadType, $administrator, $roadNumber, $toDepartmentCode, $toPointNumber, $toSide, $toAbscissa],
-            )
-            ->willReturnOnConsecutiveCalls($this->fromCoords, $this->toCoords);
+            ->willReturnCallback(function () use (&$calls, $failingCall, $error) {
+                if (++$calls === $failingCall) {
+                    throw $error;
+                }
+
+                return $this->fromCoords;
+            });
 
         $lineSectionMaker
-            ->expects(self::once())
             ->method('computeSection')
-            ->with('geometry', $fromCoords, $toCoords)
-            ->willReturn('section');
+            ->willThrowException($error);
 
-        $this->assertSame('section', $roadSectionMaker->computeSection(
-            $fullDepartmentalRoadGeometry,
-            $roadType,
-            $administrator,
-            $roadNumber,
-            $fromDepartmentCode,
-            $fromPointNumber,
-            $fromSide,
-            $fromAbscissa,
-            $toDepartmentCode,
-            $toPointNumber,
-            $toSide,
-            $toAbscissa,
-            $direction,
-        ));
+        try {
+            $roadSectionMaker->computeSection(
+                'geometry',
+                RoadTypeEnum::DEPARTMENTAL_ROAD->value,
+                'Ardèche',
+                'D110',
+                null,
+                '1',
+                'U',
+                0,
+                null,
+                '5',
+                'U',
+                150,
+            );
+            $this->fail('Expected exception');
+        } catch (GeocodingUnavailableException $e) {
+            $this->assertSame($error, $e);
+        }
     }
 }

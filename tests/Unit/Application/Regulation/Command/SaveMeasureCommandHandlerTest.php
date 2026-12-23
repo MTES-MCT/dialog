@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Application\Regulation\Command;
 
 use App\Application\CommandBusInterface;
 use App\Application\DateUtilsInterface;
+use App\Application\Exception\GeocodingFailureException;
+use App\Application\Exception\GeocodingUnavailableException;
 use App\Application\IdFactoryInterface;
 use App\Application\Regulation\Command\Location\DeleteLocationCommand;
 use App\Application\Regulation\Command\Location\SaveLocationCommand;
@@ -93,7 +95,7 @@ final class SaveMeasureCommandHandlerTest extends TestCase
             ->expects($handleMatcher)
             ->method('handle')
             ->willReturnCallback(
-                fn ($command) => match ($handleMatcher->getInvocationCount()) {
+                fn ($command) => match ($handleMatcher->numberOfInvocations()) {
                     1 => $this->assertEquals($periodCommand, $command) ?: $createdPeriod,
                     2 => $this->assertEquals($locationCommand, $command) ?: $createdLocation,
                 },
@@ -114,6 +116,47 @@ final class SaveMeasureCommandHandlerTest extends TestCase
         $result = $handler($command);
 
         $this->assertSame($createdMeasure, $result);
+    }
+
+    public function testCreateRejectingFailingLocationsStillFailsOnGeocodingOutage(): void
+    {
+        $regulationOrder = $this->createMock(RegulationOrder::class);
+        $this->measureRepository
+            ->expects(self::once())
+            ->method('add')
+            ->willReturn($this->createMock(Measure::class));
+
+        $notFoundLocationCommand = new SaveLocationCommand();
+        $outageLocationCommand = new SaveLocationCommand();
+        $notFound = new GeocodingFailureException('no result');
+        $outage = new GeocodingUnavailableException('server error: HTTP 503');
+
+        $this->commandBus
+            ->expects(self::exactly(2))
+            ->method('handle')
+            ->willReturnCallback(static fn ($command) => throw ($command === $notFoundLocationCommand ? $notFound : $outage));
+
+        $handler = new SaveMeasureCommandHandler(
+            $this->idFactory,
+            $this->measureRepository,
+            $this->commandBus,
+            $this->dateUtils,
+        );
+
+        $command = new SaveMeasureCommand($regulationOrder);
+        $command->type = MeasureTypeEnum::NO_ENTRY->value;
+        $command->locations = [$notFoundLocationCommand, $outageLocationCommand];
+        $command->rejectFailingLocations = true;
+
+        try {
+            $handler($command);
+            $this->fail('Expected GeocodingUnavailableException');
+        } catch (GeocodingUnavailableException $e) {
+            $this->assertSame($outage, $e);
+        }
+
+        // La donnée introuvable est rejetée, la panne ne l'est pas.
+        $this->assertSame([0 => $notFound], $command->rejectedLocations);
     }
 
     public function testCreateWithCreatedCommand(): void
@@ -378,17 +421,32 @@ final class SaveMeasureCommandHandlerTest extends TestCase
 
         $periodCommand1 = new SavePeriodCommand($period1);
         $locationCommand2 = new SaveLocationCommand($location2);
+        $matcher = self::exactly(4);
 
         $this->commandBus
-            ->expects(self::exactly(4))
-            ->method('handle')
-            ->withConsecutive(
-                [$this->equalTo($periodCommand1)],
-                [$this->equalTo(new DeletePeriodCommand($period2))],
-                [$this->equalTo($locationCommand2)],
-                [$this->equalTo(new DeleteLocationCommand($location1))],
-            )
-            ->willReturnOnConsecutiveCalls(null, null, $location2, null);
+            ->expects($matcher)
+            ->method('handle')->willReturnCallback(function (...$parameters) use ($matcher, $periodCommand1, $period2, $locationCommand2, $location1, $location2) {
+                if ($matcher->numberOfInvocations() === 1) {
+                    $this->assertEquals($periodCommand1, $parameters[0]);
+
+                    return null;
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    $this->assertEquals(new DeletePeriodCommand($period2), $parameters[0]);
+
+                    return null;
+                }
+                if ($matcher->numberOfInvocations() === 3) {
+                    $this->assertEquals($locationCommand2, $parameters[0]);
+
+                    return $location2;
+                }
+                if ($matcher->numberOfInvocations() === 4) {
+                    $this->assertEquals(new DeleteLocationCommand($location1), $parameters[0]);
+
+                    return null;
+                }
+            });
 
         $handler = new SaveMeasureCommandHandler(
             $this->idFactory,
