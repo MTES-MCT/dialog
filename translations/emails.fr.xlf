@@ -254,6 +254,46 @@
                 <source>inactivity.email.signature</source>
                 <target>L’équipe DiaLog</target>
             </trans-unit>
+            <trans-unit id="account_deletion_warning.subject">
+                <source>account_deletion_warning.subject</source>
+                <target>Votre compte DiaLog va être supprimé</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.inactivity">
+                <source>account_deletion_warning.inactivity</source>
+                <target>Vous ne vous êtes pas connecté à DiaLog depuis bientôt 3 ans.</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.deletion">
+                <source>account_deletion_warning.deletion</source>
+                <target>Conformément à notre politique de confidentialité, votre compte et les données qui y sont associées seront supprimés le %date%.</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.keep">
+                <source>account_deletion_warning.keep</source>
+                <target>Si vous souhaitez conserver votre compte, il vous suffit de cliquer sur le lien suivant :</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.keep.link">
+                <source>account_deletion_warning.keep.link</source>
+                <target>Conserver mon compte</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.login">
+                <source>account_deletion_warning.login</source>
+                <target>Vous pouvez également vous reconnecter à DiaLog avant cette date :</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.login.link">
+                <source>account_deletion_warning.login.link</source>
+                <target>Se connecter</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.no_action">
+                <source>account_deletion_warning.no_action</source>
+                <target>Sans action de votre part, votre compte sera définitivement supprimé. Les arrêtés publiés par votre organisation ne seront pas affectés.</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.privacy">
+                <source>account_deletion_warning.privacy</source>
+                <target>Pour en savoir plus :</target>
+            </trans-unit>
+            <trans-unit id="account_deletion_warning.privacy.link">
+                <source>account_deletion_warning.privacy.link</source>
+                <target>Politique de confidentialité de DiaLog</target>
+            </trans-unit>
             <trans-unit id="two_factor_auth_code.subject">
                 <source>two_factor_auth_code.subject</source>
                 <target>Votre code de connexion DiaLog</target>

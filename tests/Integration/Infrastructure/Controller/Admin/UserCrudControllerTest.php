@@ -22,6 +22,7 @@ final class UserCrudControllerTest extends AbstractWebTestCase
         $this->assertResponseStatusCodeSame(200);
         $this->assertSecurityHeaders();
         $this->assertSame('Utilisateurs', $crawler->filter('h1')->text());
+        $this->assertStringContainsString('Dernière connexion', $crawler->filter('table thead')->text());
     }
 
     public function testIndexWithoutAuthentication(): void
