@@ -914,6 +914,8 @@ Chaque incident identifie l'organisation émettrice de l'arrêté dans l'éléme
 
 - Le format CIFS ne permettant pas d'exprimer d'exceptions, une période « sauf jours fériés » est découpée en plusieurs incidents excluant chacun des jours fériés à venir. Le premier incident conserve l'identifiant habituel, les suivants sont suffixés par leur date de début (`:AAAAMMJJ`).
 - En raison des limites du format propriétaire CIFS (Waze), seules les interdictions de circulation temporaires s'appliquant à tous les véhicules sont exposées. Les autres cas (ex. zone 30, restrictions poids lourds, permanentes, etc.) ne sont pas inclus.
+- Une `<polyline>` CIFS décrit un seul tracé continu. Une emprise composée de plusieurs tronçons disjoints est donc exposée sous la forme d'un incident par tronçon, dont l'`id` est suffixé par le rang du tronçon (`:1`, `:2`, ...).
+- Pour un incident à sens unique (`ONE_DIRECTION`), l'ordre des points de la `<polyline>` donne le sens fermé : aucun tronçon n'y est parcouru à rebours. Les tronçons qui ne s'enchaînent pas dans ce sens (chaussées séparées, branche d'un carrefour) sont eux aussi exposés chacun dans son incident, avec le même suffixe.
 
 ### Géométries des organisations (statistiques)
 

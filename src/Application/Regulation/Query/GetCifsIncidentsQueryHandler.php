@@ -182,39 +182,50 @@ final class GetCifsIncidentsQueryHandler
                         $geometry = $this->polylineMaker->attemptMergeLines($geometry);
                     }
 
-                    $polyline = $this->polylineMaker->getMergedPolyline($geometry);
-                    if (!$polyline) {
-                        continue;
-                    }
+                    // Une <polyline> CIFS décrit un seul tracé continu : les tronçons connectés d'une emprise sont
+                    // réunis dans une seule polyline (un incident par emprise, pas de doublon), mais des tronçons
+                    // disjoints donnent chacun leur incident, sinon Waze les relie par un trait qui n'existe pas.
+                    // Pour une emprise à sens unique, aucun tronçon n'est parcouru à rebours : ceux qui ne s'enchaînent
+                    // pas dans le sens du tracé (chaussées séparées, branche) donnent aussi chacun leur incident.
+                    $polylines = $this->polylineMaker->getPolylines($geometry, directed: $direction === 'ONE_DIRECTION');
+                    $hasSeveralPolylines = \count($polylines) > 1;
 
                     // La géométrie est stockée de A vers B. En CIFS, le sens d'un incident ONE_DIRECTION est donné
-                    // par l'ordre des points de la polyligne : pour un sens fermé de B vers A, on la retourne.
+                    // par l'ordre des points de la polyligne : pour un sens fermé de B vers A, on retourne chaque
+                    // polyline (leur rang, donc l'ID des incidents, ne change pas).
                     if ($roadDirection === DirectionEnum::B_TO_A->value) {
-                        $polyline = self::reversePolyline($polyline);
+                        $polylines = array_map(self::reversePolyline(...), $polylines);
                     }
 
                     foreach ($incidentPeriods as $incidentPeriod) {
-                        // L'ID d'un incident CIFS est opaque pour Waze, on le définit comme on veut.
-                        // Il doit être "unique dans le flux et rester stable pendant toute la vie de l'incident".
-                        // Un incident logique par (règlement, lieu, période) — pas de hash de la polyline pour éviter les doublons avec un MultiLineString.
-                        $id = $identifier . ':' . $locationId . ':' . $incidentPeriod['id'];
+                        foreach ($polylines as $index => $polyline) {
+                            // L'ID d'un incident CIFS est opaque pour Waze, on le définit comme on veut.
+                            // Il doit être "unique dans le flux et rester stable pendant toute la vie de l'incident".
+                            // Un incident logique par (règlement, lieu, période), suffixé par le rang de la polyline quand l'emprise
+                            // en compte plusieurs — pas de hash de la polyline, l'ID changerait à chaque retouche de la géométrie.
+                            $id = $identifier . ':' . $locationId . ':' . $incidentPeriod['id'];
 
-                        $incidents[] = new CifsIncidentView(
-                            id: $id,
-                            creationTime: $incidentCreationTime,
-                            type: $measureType->getCifsKey(),
-                            subType: $this->getSubType($regulationSubject, $measureType),
-                            description: $this->translator->trans('regulation.measure.type.' . $measureType->value),
-                            street: $street,
-                            direction: $direction,
-                            polyline: $polyline,
-                            startTime: $incidentPeriod['start'],
-                            endTime: $incidentPeriod['end'],
-                            sourceReference: $sourceReference,
-                            sourceName: $sourceName,
-                            regulationOrderRecordUuid: $uuid,
-                            schedule: $incidentPeriod['schedule'],
-                        );
+                            if ($hasSeveralPolylines) {
+                                $id .= ':' . ($index + 1);
+                            }
+
+                            $incidents[] = new CifsIncidentView(
+                                id: $id,
+                                creationTime: $incidentCreationTime,
+                                type: $measureType->getCifsKey(),
+                                subType: $this->getSubType($regulationSubject, $measureType),
+                                description: $this->translator->trans('regulation.measure.type.' . $measureType->value),
+                                street: $street,
+                                direction: $direction,
+                                polyline: $polyline,
+                                startTime: $incidentPeriod['start'],
+                                endTime: $incidentPeriod['end'],
+                                sourceReference: $sourceReference,
+                                sourceName: $sourceName,
+                                regulationOrderRecordUuid: $uuid,
+                                schedule: $incidentPeriod['schedule'],
+                            );
+                        }
                     }
                 }
             }
