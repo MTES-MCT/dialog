@@ -126,7 +126,7 @@ final class OrganizationRepository extends ServiceEntityRepository implements Or
                     name
                 FROM organization
                 WHERE uuid <> :dialogOrgId
-                AND code_type <> :regionCodeType
+                AND code_type NOT IN (:largeAreaCodeTypes)
                 AND geometry IS NOT NULL
                 AND NOT ST_IsEmpty(geometry)
             )
@@ -139,8 +139,10 @@ final class OrganizationRepository extends ServiceEntityRepository implements Or
             ORDER BY cluster_id',
             [
                 'dialogOrgId' => $this->dialogOrgId,
-                'regionCodeType' => OrganizationCodeTypeEnum::REGION->value,
+                // Régions et DIR couvrent plusieurs départements : elles masqueraient les autres organisations
+                'largeAreaCodeTypes' => [OrganizationCodeTypeEnum::REGION->value, OrganizationCodeTypeEnum::DIR->value],
             ],
+            ['largeAreaCodeTypes' => ArrayParameterType::STRING],
         );
     }
 

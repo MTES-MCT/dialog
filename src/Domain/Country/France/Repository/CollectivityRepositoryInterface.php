@@ -17,6 +17,11 @@ interface CollectivityRepositoryInterface
     public function countByType(CollectivityTypeEnum $type): int;
 
     /**
+     * @return array<array{code: string, name: string}> collectivités du type donné, triées par code
+     */
+    public function findAllByType(CollectivityTypeEnum $type): array;
+
+    /**
      * Remplace les collectivités du type donné par des entités GeoJSON (features)
      * portant chacune les propriétés `code` et `nom`.
      *

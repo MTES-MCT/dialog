@@ -86,6 +86,45 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandlerTest extends T
         $this->assertEquals($this->now, $organization->getUpdatedAt());
     }
 
+    public function testSyncDirGeometryFromPerimeterDepartments(): void
+    {
+        // Le contour d'une DIR vient de ses départements : un ancien code territorial est ignoré
+        $organization = (new Organization($this->organizationUuid))
+            ->setName('DIRSO District Sud')
+            ->setSiret('13000548100010')
+            ->setCode('76')
+            ->setCodeType(OrganizationCodeTypeEnum::DIR->value)
+            ->setPerimeterDepartmentCodes(['09', '31', '66']);
+
+        $geometry = '{"type":"Polygon","coordinates":[[[1.3,42.5],[2.4,42.5],[2.4,43.6],[1.3,43.6],[1.3,42.5]]]}';
+
+        $this->organizationRepository
+            ->expects(self::once())
+            ->method('findOneByUuid')
+            ->with($this->organizationUuid)
+            ->willReturn($organization);
+
+        $this->administrativeBoundariesGeometry
+            ->expects(self::once())
+            ->method('findByDepartmentCodes')
+            ->with(['09', '31', '66'])
+            ->willReturn($geometry);
+
+        $this->administrativeBoundariesGeometry
+            ->expects(self::never())
+            ->method('findByCodes');
+
+        $this->dateUtils
+            ->expects(self::once())
+            ->method('getNow')
+            ->willReturn($this->now);
+
+        $this->assertTrue(($this->handler)($this->command));
+
+        $this->assertEquals($geometry, $organization->getGeometry());
+        $this->assertEquals($this->now, $organization->getUpdatedAt());
+    }
+
     public function testOrganizationNotFound(): void
     {
         $this->expectException(OrganizationNotFoundException::class);

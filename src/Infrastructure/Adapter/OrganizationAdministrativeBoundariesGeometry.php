@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\Adapter;
 
 use App\Application\OrganizationAdministrativeBoundariesGeometryInterface;
+use App\Domain\Country\France\Enum\CollectivityTypeEnum;
 use App\Domain\Organization\Enum\OrganizationCodeTypeEnum;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -48,6 +50,33 @@ class OrganizationAdministrativeBoundariesGeometry implements OrganizationAdmini
         }
 
         return $this->unifyGeometries($validGeometries, $simplificationFactor);
+    }
+
+    public function findByDepartmentCodes(array $departmentCodes): string
+    {
+        // Les contours des départements sont déjà en base (table fr_collectivity) : aucun appel à l'API Géo.
+        // Un périmètre de plusieurs départements a la taille d'une région, il est donc simplifié comme elle.
+        $row = $this->defaultConnection->fetchAssociative(
+            'SELECT
+                COUNT(*) AS nb_departments,
+                ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_Union(geometry), :simplificationFactor)) AS geometry
+            FROM fr_collectivity
+            WHERE type = :type
+            AND code IN (:codes)',
+            [
+                'simplificationFactor' => $this->getSimplificationFactor(OrganizationCodeTypeEnum::REGION->value),
+                'type' => CollectivityTypeEnum::DEPARTEMENT->value,
+                'codes' => $departmentCodes,
+            ],
+            ['codes' => ArrayParameterType::STRING],
+        );
+
+        // Un département manquant donnerait un périmètre incomplet sans que personne ne le remarque
+        if (!$row['geometry'] || (int) $row['nb_departments'] !== \count($departmentCodes)) {
+            throw new \LogicException(\sprintf('No administrative boundaries found for departments "%s"', implode(', ', $departmentCodes)));
+        }
+
+        return $row['geometry'];
     }
 
     private function processGeometryBatches(array $results): array

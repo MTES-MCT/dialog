@@ -140,7 +140,7 @@
     {# Mini-histogramme de la première tuile : les douze derniers mois de la période, au plus #}
     {% set spark_months = stats.byMonth.publications|slice(-12) %}
     {% set spark_highest = max(spark_months|map(month => month.values|reduce((carry, value) => carry + value, 0))) %}
-    {% set organization_types = {'insee': 'Commune', 'epci': 'EPCI', 'departement': 'Département', 'region': 'Région'} %}
+    {% set organization_types = {'insee': 'Commune', 'epci': 'EPCI', 'departement': 'Département', 'region': 'Région', 'dir': 'DIR'} %}
     {#
         Filtre par période. Les dates sont déjà dans le fuseau de l'utilisateur : `false` empêche Twig
         de les convertir dans celui du serveur, ce qui décalerait d'un jour une date à minuit.
@@ -421,7 +421,7 @@
                     }, null, {}, organizations.total) }}
                     <div class="app-stats-card__part">
                         <h3 class="app-stats-card__title">Par type de collectivité</h3>
-                        {{ _self.breakdown(stats.organizationTypes, null, {'insee': 'Communes', 'epci': 'EPCI', 'departement': 'Départements', 'region': 'Régions', 'unknown': 'Sans code'}) }}
+                        {{ _self.breakdown(stats.organizationTypes, null, {'insee': 'Communes', 'epci': 'EPCI', 'departement': 'Départements', 'region': 'Régions', 'dir': 'DIR', 'unknown': 'Sans code'}) }}
                     </div>
                 </div>
             </div>

@@ -30,6 +30,7 @@ final class OrganizationTest extends TestCase
         $this->assertNull($organization->getDepartmentCode());
         $this->assertNull($organization->getDepartmentName());
         $this->assertNull($organization->getEstablishment());
+        $this->assertSame([], $organization->getPerimeterDepartmentCodes());
 
         $organization
             ->setCode('44260')
@@ -54,5 +55,36 @@ final class OrganizationTest extends TestCase
         $this->assertSame('Loire-Atlantique', $organization->getDepartmentName());
         $this->assertSame($establishment, $organization->getEstablishment());
         $this->assertSame('1 rue de la mairie, 44260 Savenay', $organization->getEstablishmentAddress());
+    }
+
+    public function testPerimeterDepartmentCodes(): void
+    {
+        $organization = new Organization('6598fd41-85cb-42a6-9693-1bc45f4dd392');
+
+        // Codes triés et dédoublonnés, quel que soit l'ordre de saisie
+        $organization->setPerimeterDepartmentCodes(['66', '09', '2A', '31', '09']);
+        $this->assertSame(['09', '2A', '31', '66'], $organization->getPerimeterDepartmentCodes());
+
+        $organization->setPerimeterDepartmentCodes([]);
+        $this->assertSame([], $organization->getPerimeterDepartmentCodes());
+    }
+
+    public function testDir(): void
+    {
+        $organization = (new Organization('6598fd41-85cb-42a6-9693-1bc45f4dd392'))
+            ->setCode('76')
+            ->setCodeType(OrganizationCodeTypeEnum::REGION->value)
+            ->setPerimeterDepartmentCodes(['31', '09']);
+
+        $this->assertFalse($organization->isDir());
+        $this->assertSame('76 (region)', $organization->getCodeWithType());
+
+        // Une DIR est décrite par ses départements, et non par un code territorial
+        $organization->setCodeType(OrganizationCodeTypeEnum::DIR->value);
+        $this->assertTrue($organization->isDir());
+        $this->assertSame('09, 31 (dir)', $organization->getCodeWithType());
+
+        $organization->setPerimeterDepartmentCodes([]);
+        $this->assertSame('N/A', $organization->getCodeWithType());
     }
 }

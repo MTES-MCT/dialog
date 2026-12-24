@@ -56,6 +56,7 @@ final class SyncOrganizationsToGristCommand extends Command
                     OrganizationCodeTypeEnum::EPCI->value => 'EPCI',
                     OrganizationCodeTypeEnum::DEPARTMENT->value => 'Département',
                     OrganizationCodeTypeEnum::REGION->value => 'Région',
+                    OrganizationCodeTypeEnum::DIR->value => 'DIR',
                     default => null,
                 };
 

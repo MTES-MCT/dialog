@@ -69,6 +69,14 @@ final class CollectivityRepository extends ServiceEntityRepository implements Co
         );
     }
 
+    public function findAllByType(CollectivityTypeEnum $type): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT code, name FROM fr_collectivity WHERE type = :type ORDER BY code',
+            ['type' => $type->value],
+        );
+    }
+
     public function replaceAllFromGeoJSONFeatures(CollectivityTypeEnum $type, iterable $features): int
     {
         $connection = $this->getEntityManager()->getConnection();

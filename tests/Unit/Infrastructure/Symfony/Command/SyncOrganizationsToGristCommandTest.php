@@ -82,10 +82,17 @@ final class SyncOrganizationsToGristCommandTest extends TestCase
             ->setCodeType(OrganizationCodeTypeEnum::REGION->value)
             ->setDepartmentCode(null);
 
+        $org5 = (new Organization('0b5a4f3e-2c6d-4b7a-9e1f-3d2c1b0a9f8e'))
+            ->setName('DIR Sud-Ouest')
+            ->setSiret('13000548100010')
+            ->setCodeType(OrganizationCodeTypeEnum::DIR->value)
+            ->setPerimeterDepartmentCodes(['09', '31', '66'])
+            ->setDepartmentCode(null);
+
         $this->organizationRepository
             ->expects(self::once())
             ->method('findAllEntities')
-            ->willReturn([$org1, $org2, $org3, $org4]);
+            ->willReturn([$org1, $org2, $org3, $org4, $org5]);
 
         $this->gristClient
             ->expects(self::once())
@@ -132,6 +139,16 @@ final class SyncOrganizationsToGristCommandTest extends TestCase
                             'code_insee' => '52',
                         ],
                     ],
+                    [
+                        'require' => ['siret' => '13000548100010'],
+                        'fields' => [
+                            'nom' => 'DIR Sud-Ouest',
+                            'type' => 'DIR',
+                            'departement' => null,
+                            'siret' => '13000548100010',
+                            'code_insee' => null,
+                        ],
+                    ],
                 ],
                 $this->organizationTableId,
             );
@@ -146,7 +163,7 @@ final class SyncOrganizationsToGristCommandTest extends TestCase
         $commandTester->execute([]);
 
         $commandTester->assertCommandIsSuccessful();
-        $this->assertStringContainsString('Synchronisation réussie : 4 organisation(s) synchronisée(s) avec Grist', $commandTester->getDisplay());
+        $this->assertStringContainsString('Synchronisation réussie : 5 organisation(s) synchronisée(s) avec Grist', $commandTester->getDisplay());
     }
 
     public function testExecuteWithError(): void
