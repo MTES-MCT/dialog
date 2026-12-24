@@ -400,7 +400,8 @@ final class GetRegulationController
                                             type: 'object',
                                             nullable: true,
                                             description: 'Route numérotée. Renseigné lorsque `roadType` '
-                                                . 'vaut `departmentalRoad` ou `nationalRoad`.',
+                                                . 'vaut `departmentalRoad` ou `nationalRoad`. Les PR, abscisses et côtés '
+                                                . 'sont nuls lorsque la restriction porte sur la route entière du gestionnaire.',
                                             properties: [
                                                 new OA\Property(property: 'administrator', type: 'string', nullable: true, description: 'Gestionnaire de la route.'),
                                                 new OA\Property(property: 'roadNumber', type: 'string', nullable: true, description: 'Numéro de la route (ex. `D7`, `N118`).'),

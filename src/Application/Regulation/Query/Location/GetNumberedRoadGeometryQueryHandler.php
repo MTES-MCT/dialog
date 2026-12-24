@@ -35,6 +35,12 @@ final class GetNumberedRoadGeometryQueryHandler implements QueryInterface
 
         $fullRoadGeometry = $this->roadGeocoder->computeRoad($command->roadType, $command->administrator, $command->roadNumber);
 
+        // Route entière : toute la route du gestionnaire (la BD TOPO a une ligne par
+        // gestionnaire pour un même numéro de route).
+        if ($command->isEntireRoad) {
+            return $fullRoadGeometry;
+        }
+
         return $this->roadSectionMaker->computeSection(
             $fullRoadGeometry,
             $command->roadType,

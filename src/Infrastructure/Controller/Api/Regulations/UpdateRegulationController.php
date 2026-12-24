@@ -197,6 +197,7 @@ final class UpdateRegulationController
                                             property: 'departmentalRoad',
                                             type: 'object',
                                             nullable: true,
+                                            description: 'Sans PR de début ni de fin (`fromPointNumber` et `toPointNumber` absents), la restriction porte sur la route entière du gestionnaire.',
                                             properties: [
                                                 new OA\Property(property: 'administrator', type: 'string', nullable: true),
                                                 new OA\Property(property: 'roadNumber', type: 'string', nullable: true),
@@ -215,6 +216,7 @@ final class UpdateRegulationController
                                             property: 'nationalRoad',
                                             type: 'object',
                                             nullable: true,
+                                            description: 'Sans PR de début ni de fin (`fromPointNumber` et `toPointNumber` absents), la restriction porte sur la route entière du gestionnaire.',
                                             properties: [
                                                 new OA\Property(property: 'administrator', type: 'string', nullable: true),
                                                 new OA\Property(property: 'roadNumber', type: 'string', nullable: true),

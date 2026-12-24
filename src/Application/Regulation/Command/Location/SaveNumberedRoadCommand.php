@@ -37,6 +37,8 @@ final class SaveNumberedRoadCommand implements RoadCommandInterface
     public ?string $fromPointNumberWithDepartmentCodeLabel = null;
     public ?string $toPointNumberWithDepartmentCode = null;
     public ?string $toPointNumberWithDepartmentCodeLabel = null;
+    // Case « Route entière » : toute la route du gestionnaire, sans PR de début ni de fin.
+    public bool $isEntireRoad = false;
 
     public function __construct(
         public ?NumberedRoad $numberedRoad = null,
@@ -80,7 +82,8 @@ final class SaveNumberedRoadCommand implements RoadCommandInterface
         $command->toAbscissa = $data['toAbscissa'] ?? null;
         $command->toSide = $data['toSide'] ?? null;
         $command->direction = $data['direction'] ?? DirectionEnum::BOTH->value;
-        // Ré-encode les champs de points de repère utilisés par le formulaire.
+        // Ré-encode les champs de points de repère utilisés par le formulaire (et en déduit
+        // la case « Route entière »).
         $command->prepareReferencePoints();
 
         return $command;
@@ -174,12 +177,32 @@ final class SaveNumberedRoadCommand implements RoadCommandInterface
         $this->fromPointNumberWithDepartmentCodeLabel = self::makePointNumberWithDepartmentCodeLabel($this->fromDepartmentCode, $this->fromPointNumber);
         $this->toPointNumberWithDepartmentCode = self::encodePointNumberWithDepartmentCode($this->toDepartmentCode, $this->toPointNumber);
         $this->toPointNumberWithDepartmentCodeLabel = self::makePointNumberWithDepartmentCodeLabel($this->toDepartmentCode, $this->toPointNumber);
+
+        // Une route renseignée sans aucun PR est une route entière, comme une voie nommée
+        // sans extrémités est une voie entière.
+        $this->isEntireRoad = $this->roadNumber !== null && $this->roadNumber !== ''
+            && NumberedRoad::isPointNumberEmpty($this->fromPointNumber)
+            && NumberedRoad::isPointNumberEmpty($this->toPointNumber);
     }
 
     public function clean(): void
     {
         if ($this->roadType !== RoadTypeEnum::NATIONAL_ROAD->value) {
             $this->storageArea = null;
+        }
+
+        if ($this->isEntireRoad) {
+            // Une route entière n'a ni PR, ni côté, ni sens : sans extrémités A et B,
+            // « A vers B » ne désignerait rien.
+            $this->fromPointNumberWithDepartmentCode = null;
+            $this->fromPointNumberWithDepartmentCodeLabel = null;
+            $this->fromAbscissa = null;
+            $this->fromSide = null;
+            $this->toPointNumberWithDepartmentCode = null;
+            $this->toPointNumberWithDepartmentCodeLabel = null;
+            $this->toAbscissa = null;
+            $this->toSide = null;
+            $this->direction = DirectionEnum::BOTH->value;
         }
 
         [$this->fromDepartmentCode, $this->fromPointNumber] = self::decodePointNumberWithDepartmentCode($this->fromPointNumberWithDepartmentCode);

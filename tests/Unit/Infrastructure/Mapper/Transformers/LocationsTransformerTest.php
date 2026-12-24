@@ -124,6 +124,42 @@ final class LocationsTransformerTest extends TestCase
         self::assertSame('LEFT', $cmd->nationalRoad->toSide);
         self::assertSame(DirectionEnum::B_TO_A->value, $cmd->nationalRoad->direction);
         self::assertSame('{"type":"LineString"}', $cmd->nationalRoad->geometry);
+        self::assertSame('92##5', $cmd->nationalRoad->fromPointNumberWithDepartmentCode);
+        self::assertSame('78##12', $cmd->nationalRoad->toPointNumberWithDepartmentCode);
+        self::assertFalse($cmd->nationalRoad->isEntireRoad);
+    }
+
+    public function testTransformsEntireNationalRoad(): void
+    {
+        // Sans PR de début ni de fin, la route est prise en entier
+        $dto = new SaveLocationDTO();
+        $dto->roadType = RoadTypeEnum::NATIONAL_ROAD;
+        $dto->nationalRoad = new SaveNumberedRoadDTO();
+        $dto->nationalRoad->administrator = 'DIR Ouest';
+        $dto->nationalRoad->roadNumber = 'N136';
+
+        $cmd = LocationsTransformer::toCommands([$dto])[0];
+
+        self::assertSame('N136', $cmd->nationalRoad->roadNumber);
+        self::assertTrue($cmd->nationalRoad->isEntireRoad);
+        self::assertNull($cmd->nationalRoad->fromPointNumberWithDepartmentCode);
+        self::assertNull($cmd->nationalRoad->toPointNumberWithDepartmentCode);
+    }
+
+    public function testNationalRoadWithASingleReferencePointIsNotEntire(): void
+    {
+        // Un seul PR fourni : c'est une section incomplète, pas une route entière
+        $dto = new SaveLocationDTO();
+        $dto->roadType = RoadTypeEnum::NATIONAL_ROAD;
+        $dto->nationalRoad = new SaveNumberedRoadDTO();
+        $dto->nationalRoad->administrator = 'DIR Ouest';
+        $dto->nationalRoad->roadNumber = 'N136';
+        $dto->nationalRoad->fromPointNumber = '7';
+        $dto->nationalRoad->fromSide = 'D';
+
+        $cmd = LocationsTransformer::toCommands([$dto])[0];
+
+        self::assertFalse($cmd->nationalRoad->isEntireRoad);
     }
 
     public function testTransformsRawGeoJSON(): void

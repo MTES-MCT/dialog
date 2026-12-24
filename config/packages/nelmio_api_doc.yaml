@@ -127,8 +127,9 @@ nelmio_api_doc:
                     type: object
                     nullable: true
                     description: >-
-                        Section de route numérotée exclue (roadType = departmentalRoad ou
-                        nationalRoad). Gestionnaire, numéro de route et PR de début/fin requis.
+                        Route numérotée exclue (roadType = departmentalRoad ou nationalRoad).
+                        Gestionnaire et numéro de route requis. Sans PR de début ni de fin, la
+                        route entière du gestionnaire est exclue.
                     properties:
                         administrator: { type: string, nullable: true }
                         roadNumber: { type: string, nullable: true }

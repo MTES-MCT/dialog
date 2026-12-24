@@ -1028,6 +1028,35 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
                 ],
                 'expectedText' => 'N176 (DIR Ouest) du PR 1+0 (côté D) au PR 2+50 (côté D)',
             ],
+            // Rocade de Rennes : une boucle, impossible à décrire entre deux PR (#2237)
+            'entireNationalRoad' => [
+                'locationForm' => [
+                    'roadType' => RoadTypeEnum::NATIONAL_ROAD->value,
+                    RoadTypeEnum::NATIONAL_ROAD->value => [
+                        'administrator' => 'DIR Ouest',
+                        'roadNumber' => 'N136',
+                        'isEntireRoad' => '1',
+                    ],
+                ],
+                'expectedText' => 'N136 (DIR Ouest)',
+            ],
+            'entireDepartmentalRoad' => [
+                'locationForm' => [
+                    'roadType' => RoadTypeEnum::DEPARTMENTAL_ROAD->value,
+                    RoadTypeEnum::DEPARTMENTAL_ROAD->value => [
+                        'administrator' => 'Ardèche',
+                        'roadNumber' => 'D906',
+                        'isEntireRoad' => '1',
+                        // Des PR déjà saisis avant de cocher la case ne sont pas retenus
+                        'fromPointNumber' => '34',
+                        'fromSide' => 'U',
+                        'toPointNumber' => '35',
+                        'toSide' => 'U',
+                        'direction' => DirectionEnum::A_TO_B->value,
+                    ],
+                ],
+                'expectedText' => 'D906 (Ardèche)',
+            ],
         ];
     }
 
@@ -1058,6 +1087,43 @@ final class AddMeasureControllerTest extends AbstractWebTestCase
 
         $this->assertSame('Circulation interdite', $measures->eq(0)->filter('h3')->text());
         $this->assertSame($expectedText, $measures->eq(0)->filter('.app-card__content li')->eq(3)->text());
+    }
+
+    public function testAddNumberedRoadWithoutReferencePointsIsRefusedUnlessEntireRoad(): void
+    {
+        $client = $this->login();
+        $crawler = $client->request('GET', '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_WINTER_MAINTENANCE . '/measure/add');
+        $this->assertResponseStatusCodeSame(200);
+
+        // La case « Route entière » est proposée, décochée, et les PR restent saisissables
+        $checkbox = $crawler->filter('#measure_form_locations_0_nationalRoad_isEntireRoad');
+        $this->assertCount(1, $checkbox);
+        $this->assertNull($checkbox->attr('checked'));
+        $this->assertStringStartsWith('Route entière', $crawler->filter('label[for="measure_form_locations_0_nationalRoad_isEntireRoad"]')->text());
+        $pointsFieldset = $crawler->filter('fieldset[aria-label="Points de repère de début et de fin"]')->eq(0);
+        $this->assertNull($pointsFieldset->attr('hidden'));
+        $this->assertNull($pointsFieldset->attr('disabled'));
+
+        $form = $crawler->selectButton('Valider')->form();
+        $values = $form->getPhpValues();
+        $values['measure_form']['type'] = 'noEntry';
+        $values['measure_form']['vehicleSet']['allVehicles'] = 'yes';
+        $values['measure_form']['locations'][0] = [
+            'roadType' => RoadTypeEnum::NATIONAL_ROAD->value,
+            RoadTypeEnum::NATIONAL_ROAD->value => [
+                'administrator' => 'DIR Ouest',
+                'roadNumber' => 'N136',
+            ],
+        ];
+        $values['measure_form']['periods'][0]['startDate'] = '2023-10-30';
+        $values['measure_form']['periods'][0]['endDate'] = '2023-11-30';
+
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        // Sans PR et sans la case cochée, la route n'est pas prise en entier à l'insu de l'utilisateur
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertSame('Veuillez choisir un PR parmi la liste.', $crawler->filter('#measure_form_locations_0_nationalRoad_fromPointNumberWithDepartmentCodeLabel_error')->text());
+        $this->assertSame('Veuillez choisir un PR parmi la liste.', $crawler->filter('#measure_form_locations_0_nationalRoad_toPointNumberWithDepartmentCodeLabel_error')->text());
     }
 
     public function testAddNumberedRoadWinterMaintenance(): void

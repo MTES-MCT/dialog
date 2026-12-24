@@ -1228,6 +1228,133 @@ final class AddRegulationControllerTest extends AbstractWebTestCase
         $this->assertSame('34', $exceptions[1]['numberedRoad']['fromPointNumber']);
     }
 
+    public function testAddRegulationWithEntireNumberedRoads(): void
+    {
+        $client = static::createClient();
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_CLIENT_ID' => 'clientId',
+            'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+        ];
+
+        // Sans PR de début ni de fin, une route numérotée est prise en entier (#2237),
+        // en localisation comme en exception.
+        $payload = [
+            'identifier' => 'F2025/ROUTE-ENTIERE',
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Circulation interdite sur toute la D14',
+            'measures' => [[
+                'type' => 'noEntry',
+                'vehicleSet' => ['allVehicles' => true],
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'startTime' => '2025-10-16T13:01:02.887Z',
+                    'endDate' => '2025-10-17T13:01:02.887Z',
+                    'endTime' => '2025-10-17T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                ]],
+                'locations' => [
+                    [
+                        'roadType' => 'departmentalRoad',
+                        'departmentalRoad' => [
+                            'administrator' => 'Seine-Saint-Denis',
+                            'roadNumber' => 'D14',
+                        ],
+                    ],
+                    [
+                        'roadType' => 'wholeCity',
+                        'wholeCity' => [
+                            'cityCode' => '93070',
+                            'cityLabel' => 'Saint-Ouen-sur-Seine',
+                            'exceptions' => [[
+                                'roadType' => 'departmentalRoad',
+                                'departmentalRoad' => [
+                                    'administrator' => 'Ardèche',
+                                    'roadNumber' => 'D906',
+                                ],
+                            ]],
+                        ],
+                    ],
+                ],
+            ]],
+        ];
+
+        $client->request('POST', '/api/regulations', [], [], $headers, json_encode($payload));
+        $this->assertResponseStatusCodeSame(201);
+
+        $client->request('GET', '/api/regulations/F2025/ROUTE-ENTIERE', [], [], $headers);
+        $this->assertResponseStatusCodeSame(200);
+        $locations = json_decode($client->getResponse()->getContent(), true)['measures'][0]['locations'];
+
+        $this->assertSame('departmentalRoad', $locations[0]['roadType']);
+        $this->assertSame('D14', $locations[0]['numberedRoad']['roadNumber']);
+        $this->assertNull($locations[0]['numberedRoad']['fromPointNumber']);
+        $this->assertNull($locations[0]['numberedRoad']['fromSide']);
+        $this->assertNull($locations[0]['numberedRoad']['toPointNumber']);
+        $this->assertNull($locations[0]['numberedRoad']['toSide']);
+        $this->assertSame('BOTH', $locations[0]['numberedRoad']['direction']);
+
+        $exception = $locations[1]['wholeCity']['exceptions'][0];
+        $this->assertSame('departmentalRoad', $exception['roadType']);
+        $this->assertSame('D906', $exception['label']);
+        $this->assertNull($exception['numberedRoad']['fromPointNumber']);
+    }
+
+    public function testAddRegulationWithIncompleteNumberedRoadSection(): void
+    {
+        $client = static::createClient();
+
+        // Un seul PR fourni : section incomplète, la route n'est pas prise en entier
+        $payload = [
+            'identifier' => 'F2025/SECTION-INCOMPLETE',
+            'status' => RegulationOrderRecordStatusEnum::DRAFT->value,
+            'category' => RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            'subject' => RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+            'title' => 'Section incomplète',
+            'measures' => [[
+                'type' => 'noEntry',
+                'vehicleSet' => ['allVehicles' => true],
+                'periods' => [[
+                    'startDate' => '2025-10-16T13:01:02.887Z',
+                    'startTime' => '2025-10-16T13:01:02.887Z',
+                    'endDate' => '2025-10-17T13:01:02.887Z',
+                    'endTime' => '2025-10-17T13:01:02.887Z',
+                    'recurrenceType' => 'everyDay',
+                ]],
+                'locations' => [[
+                    'roadType' => 'departmentalRoad',
+                    'departmentalRoad' => [
+                        'administrator' => 'Seine-Saint-Denis',
+                        'roadNumber' => 'D14',
+                        'fromPointNumber' => '1',
+                        'fromSide' => 'U',
+                    ],
+                ]],
+            ]],
+        ];
+
+        $client->request(
+            'POST',
+            '/api/regulations',
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_CLIENT_ID' => 'clientId',
+                'HTTP_X_CLIENT_SECRET' => 'clientSecret',
+            ],
+            json_encode($payload),
+        );
+
+        $this->assertResponseStatusCodeSame(422);
+        $violations = array_column(json_decode($client->getResponse()->getContent(), true)['violations'], 'title', 'propertyPath');
+        $this->assertArrayHasKey('locations[0].departmentalRoad.toPointNumber', $violations);
+        $this->assertArrayHasKey('locations[0].departmentalRoad.toSide', $violations);
+        $this->assertArrayNotHasKey('locations[0].departmentalRoad.fromPointNumber', $violations);
+    }
+
     public function testAddRegulationWithZoneExceptions(): void
     {
         $client = static::createClient();

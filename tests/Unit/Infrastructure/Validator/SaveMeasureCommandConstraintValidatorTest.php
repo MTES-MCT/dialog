@@ -108,6 +108,20 @@ final class SaveMeasureCommandConstraintValidatorTest extends ConstraintValidato
             ->assertRaised();
     }
 
+    public function testOneWayIgnoresEntireRoads(): void
+    {
+        // Route entière : pas d'extrémités A et B, donc pas de sens à choisir
+        $entireRoad = $this->numberedRoad(RoadTypeEnum::NATIONAL_ROAD->value, DirectionEnum::BOTH->value);
+        $entireRoad->nationalRoad->isEntireRoad = true;
+
+        $this->validator->validate(
+            $this->measure(MeasureTypeEnum::ONE_WAY->value, $entireRoad),
+            new SaveMeasureCommandConstraint(),
+        );
+
+        $this->assertNoViolation();
+    }
+
     public function testOtherMeasureTypesAcceptBothDirections(): void
     {
         foreach (MeasureTypeEnum::cases() as $type) {

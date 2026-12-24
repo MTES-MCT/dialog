@@ -530,6 +530,41 @@ final class UpdateMeasureControllerTest extends AbstractWebTestCase
         $this->assertSame('N12 (DIR Ouest) du PR 0+0 (côté U) au PR 1+0 (côté U)', $crawler->filter('[data-location-uuid]')->eq(3)->text());
     }*/
 
+    public function testNationalRoadSectionToEntireRoadAndBack(): void
+    {
+        $client = $this->login();
+        $formName = 'measure_form_' . MeasureFixture::UUID_WINTER_MAINTENANCE;
+        $formUrl = '/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_WINTER_MAINTENANCE . '/measure/' . MeasureFixture::UUID_WINTER_MAINTENANCE . '/form';
+        $crawler = $client->request('GET', $formUrl);
+        $this->assertResponseStatusCodeSame(200);
+
+        $form = $crawler->selectButton('Valider')->form();
+        $values = $form->getPhpValues();
+        $initialValues = $values;
+        $this->assertSame('24', $values[$formName]['locations'][0]['nationalRoad']['fromPointNumber']);
+        $this->assertArrayNotHasKey('isEntireRoad', $values[$formName]['locations'][0]['nationalRoad']);
+
+        // Section -> route entière (les PR restent dans la requête, ils ne sont pas retenus)
+        $values[$formName]['locations'][0]['nationalRoad']['isEntireRoad'] = '1';
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertSame('N176 (DIR Ouest)', $crawler->filter('[data-testid="measure"] .app-card__content li')->eq(3)->text());
+
+        // À la réouverture, la case est cochée, les PR sont vides, masqués et désactivés
+        $crawler = $client->request('GET', $formUrl);
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertSame('checked', $crawler->filter('#' . $formName . '_locations_0_nationalRoad_isEntireRoad')->attr('checked'));
+        $pointsFieldset = $crawler->filter('fieldset[aria-label="Points de repère de début et de fin"]')->eq(1);
+        $this->assertNotNull($pointsFieldset->attr('hidden'));
+        $this->assertNotNull($pointsFieldset->attr('disabled'));
+        $this->assertSame('', $crawler->filter('#' . $formName . '_locations_0_nationalRoad_fromPointNumber')->attr('value') ?? '');
+
+        // Route entière -> section
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $initialValues, $form->getPhpFiles());
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertSame('N176 (DIR Ouest) du PR 24+0 (côté D) au PR 28+0 (côté D)', $crawler->filter('[data-testid="measure"] .app-card__content li')->eq(3)->text());
+    }
+
     public function testNationalRoadWinterMaintenanceSetAndClearStorageArea(): void
     {
         $client = $this->login();
