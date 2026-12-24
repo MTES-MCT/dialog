@@ -204,10 +204,42 @@ final class GetNumberedRoadGeometryQueryHandlerTest extends TestCase
         $command->toPointNumber = $this->toPointNumber;
         $command->toSide = $this->toSide;
         $command->toAbscissa = $this->toAbscissa;
+        // La route simulée n'a pas de PR : la commande est partie d'une route entière,
+        // la case a été décochée et des PR saisis.
+        $command->isEntireRoad = false;
 
         $result = $handler(new GetNumberedRoadGeometryQuery($command, $location));
 
         $this->assertSame('sectionGeometry', $result);
+    }
+
+    public function testGetEntireRoad(): void
+    {
+        $fullRoadGeometry = '{"type":"MultiLineString","coordinates":[[[-1.61,48.14],[-1.69,48.08]],[[-1.69,48.08],[-1.57,48.12]]]}';
+
+        $this->roadGeocoder
+            ->expects(self::once())
+            ->method('computeRoad')
+            ->with(RoadTypeEnum::NATIONAL_ROAD->value, 'DIR Ouest', 'N136')
+            ->willReturn($fullRoadGeometry);
+
+        // Pas de découpe entre deux PR : toute la route du gestionnaire
+        $this->roadSectionMaker
+            ->expects(self::never())
+            ->method('computeSection');
+
+        $handler = new GetNumberedRoadGeometryQueryHandler(
+            $this->roadSectionMaker,
+            $this->roadGeocoder,
+        );
+
+        $command = new SaveNumberedRoadCommand();
+        $command->roadType = RoadTypeEnum::NATIONAL_ROAD->value;
+        $command->administrator = 'DIR Ouest';
+        $command->roadNumber = 'N136';
+        $command->isEntireRoad = true;
+
+        $this->assertSame($fullRoadGeometry, $handler(new GetNumberedRoadGeometryQuery($command)));
     }
 
     public function testGetWithLocationToNotRecompute(): void

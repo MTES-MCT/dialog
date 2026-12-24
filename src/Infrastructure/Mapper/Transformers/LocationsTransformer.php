@@ -158,8 +158,8 @@ final class LocationsTransformer
         $nr->toPointNumber = $dto->toPointNumber;
         $nr->toAbscissa = $dto->toAbscissa;
         $nr->toSide = $dto->toSide;
-        $nr->fromPointNumberWithDepartmentCode = SaveNumberedRoadCommand::encodePointNumberWithDepartmentCode($dto->fromDepartmentCode, $dto->fromPointNumber);
-        $nr->toPointNumberWithDepartmentCode = SaveNumberedRoadCommand::encodePointNumberWithDepartmentCode($dto->toDepartmentCode, $dto->toPointNumber);
+        // Encode les PR pour la validation ; sans aucun PR, la route est prise en entier.
+        $nr->prepareReferencePoints();
         if ($dto->direction) {
             $nr->direction = $dto->direction->value;
         }

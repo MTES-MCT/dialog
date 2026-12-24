@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Validator;
 
+use App\Application\Regulation\Command\Location\SaveNumberedRoadCommand;
 use App\Application\Regulation\Command\SaveMeasureCommand;
 use App\Domain\Regulation\Enum\DirectionEnum;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
@@ -16,7 +17,7 @@ use Symfony\Component\Validator\Exception\UnexpectedValueException;
 final class SaveMeasureCommandConstraintValidator extends ConstraintValidator
 {
     // Sous-commande qui porte le sens, selon le type de voie de la localisation.
-    // La ville entière et la zone n'ont pas de sens : elles ne sont pas concernées.
+    // La ville entière, la zone et la route entière n'ont pas de sens : elles ne sont pas concernées.
     private const DIRECTION_FIELD_BY_ROAD_TYPE = [
         RoadTypeEnum::LANE->value => 'namedStreet',
         RoadTypeEnum::DEPARTMENTAL_ROAD->value => 'departmentalRoad',
@@ -48,6 +49,11 @@ final class SaveMeasureCommandConstraintValidator extends ConstraintValidator
             $field = self::DIRECTION_FIELD_BY_ROAD_TYPE[$location->roadType] ?? null;
 
             if ($field === null || $location->$field === null) {
+                continue;
+            }
+
+            // Route entière : pas d'extrémités A et B, donc pas de sens à choisir.
+            if ($location->$field instanceof SaveNumberedRoadCommand && $location->$field->isEntireRoad) {
                 continue;
             }
 

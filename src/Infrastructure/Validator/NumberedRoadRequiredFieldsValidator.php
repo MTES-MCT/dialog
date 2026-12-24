@@ -41,6 +41,11 @@ final class NumberedRoadRequiredFieldsValidator
                 ->addViolation();
         }
 
+        // Route entière : ni PR ni côté à saisir.
+        if ($command->isEntireRoad) {
+            return;
+        }
+
         if (NumberedRoad::isPointNumberEmpty($command->fromPointNumberWithDepartmentCode)) {
             $context->buildViolation('regulation.location.pointNumber.error.blank')
                 ->atPath("$basePath.fromPointNumber")

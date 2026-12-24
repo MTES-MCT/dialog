@@ -37,6 +37,7 @@ export default class extends Controller {
         toSideField: String,
         toAbscissaField: String,
         isEntireStreetField: String,
+        isEntireRoadField: String,
         geometryField: String,
         geometryFields: Array,
         measureType: { type: String, default: '' },
@@ -117,7 +118,7 @@ export default class extends Controller {
             'administratorField', 'roadNumberField',
             'fromPointNumberField', 'fromSideField', 'fromAbscissaField',
             'toPointNumberField', 'toSideField', 'toAbscissaField',
-            'geometryField', 'isEntireStreetField',
+            'geometryField', 'isEntireStreetField', 'isEntireRoadField',
         ];
 
         for (const name of fieldNames) {
@@ -284,10 +285,17 @@ export default class extends Controller {
             roadNumber,
         });
 
-        this.#setParamIfPresent(params, ['fromPointNumber', 'fromSide', 'fromAbscissa', 'toPointNumber', 'toSide', 'toAbscissa']);
+        // Route entière : les PR déjà saisis sont ignorés, le serveur renvoie toute la route
+        if (!this.#isEntireRoad()) {
+            this.#setParamIfPresent(params, ['fromPointNumber', 'fromSide', 'fromAbscissa', 'toPointNumber', 'toSide', 'toAbscissa']);
+        }
 
         this.#loadReferencePoints(administrator, roadNumber);
         this.#fetchAndDisplay(params);
+    }
+
+    #isEntireRoad() {
+        return Boolean(document.getElementById(this.isEntireRoadFieldValue)?.checked);
     }
 
     async #loadReferencePoints(administrator, roadNumber) {
@@ -619,7 +627,8 @@ export default class extends Controller {
         }
 
         if (this.roadTypeValue === 'departmentalRoad' || this.roadTypeValue === 'nationalRoad') {
-            return this.#getFieldValue('fromPointNumber') && this.#getFieldValue('toPointNumber') ? direction : null;
+            // Une route entière n'a pas d'extrémités A et B
+            return !this.#isEntireRoad() && this.#getFieldValue('fromPointNumber') && this.#getFieldValue('toPointNumber') ? direction : null;
         }
 
         return null;

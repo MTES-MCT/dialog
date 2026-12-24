@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Application\Regulation\Command\Location;
 
 use App\Application\Regulation\Command\Location\SaveNumberedRoadCommand;
+use App\Domain\Regulation\Enum\DirectionEnum;
+use App\Domain\Regulation\Enum\RoadTypeEnum;
 use App\Domain\Regulation\Location\NumberedRoad;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -92,5 +94,83 @@ final class SaveNumberedRoadCommandTest extends TestCase
         $this->assertSame($expectedFromPointNumber, $command->fromPointNumber);
         $this->assertSame($expectedToDepartmentcode, $command->toDepartmentCode);
         $this->assertSame($expectedToPointNumber, $command->toPointNumber);
+    }
+
+    public function testIsNotEntireRoadByDefault(): void
+    {
+        // Formulaire vierge : la case « Route entière » n'est pas cochée
+        $this->assertFalse((new SaveNumberedRoadCommand())->isEntireRoad);
+    }
+
+    public static function provideIsEntireRoad(): array
+    {
+        return [
+            'no-reference-points' => ['N136', null, null, true],
+            'section' => ['N136', '7', '11', false],
+            'pr-zero' => ['N136', '0', '0', false], // « 0 » est un PR renseigné
+            'only-one-reference-point' => ['N136', '7', null, false],
+            'no-road' => [null, null, null, false],
+        ];
+    }
+
+    #[DataProvider('provideIsEntireRoad')]
+    public function testIsEntireRoadFromExistingRoad(?string $roadNumber, ?string $fromPointNumber, ?string $toPointNumber, bool $expected): void
+    {
+        $numberedRoad = $this->createMock(NumberedRoad::class);
+        $numberedRoad->method('getRoadNumber')->willReturn($roadNumber);
+        $numberedRoad->method('getFromPointNumber')->willReturn($fromPointNumber);
+        $numberedRoad->method('getToPointNumber')->willReturn($toPointNumber);
+
+        $this->assertSame($expected, (new SaveNumberedRoadCommand($numberedRoad))->isEntireRoad);
+    }
+
+    #[DataProvider('provideIsEntireRoad')]
+    public function testIsEntireRoadFromExceptionData(?string $roadNumber, ?string $fromPointNumber, ?string $toPointNumber, bool $expected): void
+    {
+        $command = SaveNumberedRoadCommand::fromData([
+            'administrator' => 'DIR Ouest',
+            'roadNumber' => $roadNumber,
+            'fromPointNumber' => $fromPointNumber,
+            'toPointNumber' => $toPointNumber,
+        ], RoadTypeEnum::NATIONAL_ROAD->value);
+
+        $this->assertSame($expected, $command->isEntireRoad);
+    }
+
+    public function testCleanEntireRoadDropsReferencePointsAndDirection(): void
+    {
+        // PR saisis avant de cocher « Route entière » : ils ne doivent pas être enregistrés
+        $command = new SaveNumberedRoadCommand();
+        $command->roadType = RoadTypeEnum::NATIONAL_ROAD->value;
+        $command->administrator = 'DIR Ouest';
+        $command->roadNumber = 'N136';
+        $command->fromPointNumberWithDepartmentCode = '35##7';
+        $command->fromPointNumberWithDepartmentCodeLabel = '7 (dép 35)';
+        $command->fromSide = 'D';
+        $command->fromAbscissa = 100;
+        $command->toPointNumberWithDepartmentCode = '35##11';
+        $command->toPointNumberWithDepartmentCodeLabel = '11 (dép 35)';
+        $command->toSide = 'D';
+        $command->toAbscissa = 200;
+        $command->direction = DirectionEnum::A_TO_B->value;
+        $command->isEntireRoad = true;
+
+        $command->clean();
+
+        $this->assertSame('DIR Ouest', $command->administrator);
+        $this->assertSame('N136', $command->roadNumber);
+        $this->assertNull($command->fromDepartmentCode);
+        $this->assertNull($command->fromPointNumber);
+        $this->assertNull($command->fromSide);
+        $this->assertNull($command->fromAbscissa);
+        $this->assertNull($command->toDepartmentCode);
+        $this->assertNull($command->toPointNumber);
+        $this->assertNull($command->toSide);
+        $this->assertNull($command->toAbscissa);
+        $this->assertSame(DirectionEnum::BOTH->value, $command->direction);
+        $this->assertSame(
+            ['administrator' => 'DIR Ouest', 'roadNumber' => 'N136', 'fromDepartmentCode' => null, 'fromPointNumber' => null, 'fromAbscissa' => null, 'fromSide' => null, 'toDepartmentCode' => null, 'toPointNumber' => null, 'toAbscissa' => null, 'toSide' => null, 'direction' => DirectionEnum::BOTH->value],
+            $command->toData(),
+        );
     }
 }

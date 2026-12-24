@@ -289,8 +289,6 @@
         <hr class="fr-mt-3w" />
         <fieldset
             aria-labelledby="{{ idPrefix }}-reference-point"
-            data-reset-target="element"
-            data-reset-keys="{{ ['administrator', 'roadNumber']|json_encode }}"
             data-form-reveal-target="formControl"
             data-value="{{ roadType }}"
             {% if not isThisTypeOfNumberedRoad %}disabled{% endif %}
@@ -299,6 +297,24 @@
                 {{ 'regulation.location.referencePoint'|trans }}
             </legend>
             <div class="fr-hint-text help-text">{{ 'regulation.location.referencePoint.help'|trans }}</div>
+            {# « Route entière » masque et désactive les PR et le sens. La case reste hors du bloc
+               réinitialisé au changement de gestionnaire ou de route : ce choix est conservé. #}
+            <div class="fr-mt-2w" data-controller="form-reveal">
+            {{ form_row(form[roadType].isEntireRoad, {
+                group_class: 'fr-checkbox-group',
+                attr: {
+                    'data-controller': 'condition',
+                    'data-condition-equals-value': true,
+                    'data-action': 'change->condition#dispatchFromCheckboxChange condition:yes->form-reveal#close condition:no->form-reveal#open'
+                }
+            }) }}
+            <fieldset
+                aria-label="{{ 'regulation.location.referencePoint.points'|trans }}"
+                data-reset-target="element"
+                data-reset-keys="{{ ['administrator', 'roadNumber']|json_encode }}"
+                data-form-reveal-target="section formControl"
+                {% if form[roadType].isEntireRoad.vars.checked %}hidden disabled{% endif %}
+            >
             <fieldset
                 class="fr-mt-2w"
                 aria-labelledby="{{ idPrefix }}-reference-point-start-legend"
@@ -338,10 +354,17 @@
                 </div>
             </fieldset>
             {{ form_row(form[roadType].direction, { group_class: 'fr-select-group', widget_class: 'fr-select' }) }}
+            </fieldset>
+            </div>
 
             {% if withStorageArea and regulationSubject == 'winterMaintenance' %}
                 <hr class="fr-mt-3w">
 
+                {# Réinitialisée elle aussi au changement de gestionnaire ou de route #}
+                <fieldset
+                    data-reset-target="element"
+                    data-reset-keys="{{ ['administrator', 'roadNumber']|json_encode }}"
+                >
                 <div
                     data-controller="form-reveal"
                     data-form-reveal-is-permanent-button-value="false"
@@ -388,6 +411,7 @@
 
                     </div>
                 </div>
+                </fieldset>
             {% elseif withStorageArea %}
                 {% do form[roadType].storageArea.setRendered %}
             {% endif %}
@@ -409,6 +433,7 @@
             data-location-preview-map-to-side-field-value="{{ form[roadType].toSide.vars.id }}"
             data-location-preview-map-to-abscissa-field-value="{{ form[roadType].toAbscissa.vars.id }}"
             data-location-preview-map-direction-field-value="{{ form[roadType].direction.vars.id }}"
+            data-location-preview-map-is-entire-road-field-value="{{ form[roadType].isEntireRoad.vars.id }}"
             data-location-preview-map-measure-type-value="{{ measureType }}"
         >
             {{ _self.preview_map_panel(previewMapAccordionId) }}

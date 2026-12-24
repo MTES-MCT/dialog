@@ -796,6 +796,10 @@
                 <source>regulation.location.referencePoint</source>
                 <target>Section concernée</target>
             </trans-unit>
+            <trans-unit id="regulation.location.referencePoint.points">
+                <source>regulation.location.referencePoint.points</source>
+                <target>Points de repère de début et de fin</target>
+            </trans-unit>
             <trans-unit id="regulation.location.referencePoint.help">
                 <source>regulation.location.referencePoint.help</source>
                 <target>Indiquez la section de route concernée par la mesure. La restriction s'applique à toutes les voies de la chaussée</target>
@@ -963,6 +967,14 @@
             <trans-unit id="regulation.location.isEntireStreet">
                 <source>regulation.location.isEntireStreet</source>
                 <target>Voie entière</target>
+            </trans-unit>
+            <trans-unit id="regulation.location.isEntireRoad">
+                <source>regulation.location.isEntireRoad</source>
+                <target>Route entière</target>
+            </trans-unit>
+            <trans-unit id="regulation.location.isEntireRoad.help">
+                <source>regulation.location.isEntireRoad.help</source>
+                <target>La restriction s'applique à toute la route du gestionnaire sélectionné, sans préciser de PR.</target>
             </trans-unit>
             <trans-unit id="regulation.location.city">
                 <source>regulation.location.city</source>

@@ -81,6 +81,35 @@ class SaveWholeCityExceptionCommandConstraintValidatorTest extends ConstraintVal
             ->assertRaised();
     }
 
+    public function testEntireRoadNeedsNoReferencePoint(): void
+    {
+        $command = new SaveWholeCityExceptionCommand();
+        $command->roadType = RoadTypeEnum::NATIONAL_ROAD->value;
+        $command->nationalRoad = new SaveNumberedRoadCommand();
+        $command->nationalRoad->administrator = 'DIR Ouest';
+        $command->nationalRoad->roadNumber = 'N136';
+        $command->nationalRoad->isEntireRoad = true;
+
+        $this->validator->validate($command, $this->constraintObj);
+        $this->assertNoViolation();
+    }
+
+    public function testEntireRoadStillNeedsARoad(): void
+    {
+        $command = new SaveWholeCityExceptionCommand();
+        $command->roadType = RoadTypeEnum::NATIONAL_ROAD->value;
+        $command->nationalRoad = new SaveNumberedRoadCommand();
+        $command->nationalRoad->isEntireRoad = true;
+
+        $this->validator->validate($command, $this->constraintObj);
+
+        $this->buildViolation('common.error.not_blank')
+            ->atPath('property.path.nationalRoad.administrator')
+            ->buildNextViolation('common.error.not_blank')
+            ->atPath('property.path.nationalRoad.roadNumber')
+            ->assertRaised();
+    }
+
     public function testZeroIsAFilledValue(): void
     {
         // empty('0') vaut true en PHP : le contrôle « requis » ne doit pas rejeter « 0 ».

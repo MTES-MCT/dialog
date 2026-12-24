@@ -10,6 +10,7 @@ use App\Domain\Regulation\Enum\RoadSideEnum;
 use App\Domain\Regulation\Location\StorageArea;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
@@ -36,6 +37,15 @@ final class NumberedRoadFormType extends AbstractType
                 options: [
                     'label' => 'regulation.location.roadNumber.' . $options['roadType'],
                     'help' => 'regulation.location.roadNumber.help.' . $options['roadType'],
+                ],
+            )
+            ->add(
+                'isEntireRoad',
+                CheckboxType::class,
+                options: [
+                    'required' => false,
+                    'label' => 'regulation.location.isEntireRoad',
+                    'help' => 'regulation.location.isEntireRoad.help',
                 ],
             )
             ->add(
