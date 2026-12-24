@@ -8,8 +8,10 @@ use App\Application\QueryBusInterface;
 use App\Application\Regulation\Query\GetRegulationOrdersForApiQuery;
 use App\Application\Regulation\Query\GetRegulationOrdersForCsvExportQuery;
 use App\Application\Regulation\RegulationExportCsvGeneratorInterface;
+use App\Domain\Country\France\Exception\InvalidCollectivityIdentifierException;
 use App\Domain\Regulation\Enum\MeasureTypeEnum;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
+use App\Infrastructure\Controller\CollectivityParameterResolver;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +34,7 @@ final class GetRegulationsCsvController
     public function __construct(
         private readonly QueryBusInterface $queryBus,
         private readonly RegulationExportCsvGeneratorInterface $csvGenerator,
+        private readonly CollectivityParameterResolver $collectivityParameterResolver,
     ) {
     }
 
@@ -86,6 +89,24 @@ final class GetRegulationsCsvController
         schema: new OA\Schema(type: 'string'),
     )]
     #[OA\Parameter(
+        name: 'collectivityType',
+        in: 'query',
+        required: false,
+        description: 'Type de collectivité du COG (Code officiel géographique) sur laquelle filtrer, à utiliser '
+            . 'avec `collectivityCode` : `commune`, `departement`, `epci` ou `region`. Ne retourne que les '
+            . 'arrêtés dont au moins une emprise intersecte le contour de cette collectivité.',
+        schema: new OA\Schema(type: 'string', enum: ['commune', 'departement', 'epci', 'region']),
+    )]
+    #[OA\Parameter(
+        name: 'collectivityCode',
+        in: 'query',
+        required: false,
+        description: 'Code COG de la collectivité, à utiliser avec `collectivityType` : code INSEE de la commune '
+            . '(ex. `93070`), code du département (ex. `93`, `2A`, `974`), SIREN de l\'EPCI '
+            . '(ex. `200054781`) ou code de la région (ex. `11`).',
+        schema: new OA\Schema(type: 'string', example: '93'),
+    )]
+    #[OA\Parameter(
         name: 'dateStart',
         in: 'query',
         required: false,
@@ -136,6 +157,10 @@ final class GetRegulationsCsvController
         #[MapQueryParameter]
         ?string $inseeCode = null,
         #[MapQueryParameter]
+        ?string $collectivityType = null,
+        #[MapQueryParameter]
+        ?string $collectivityCode = null,
+        #[MapQueryParameter]
         ?string $dateStart = null,
         #[MapQueryParameter]
         ?string $dateEnd = null,
@@ -168,6 +193,12 @@ final class GetRegulationsCsvController
             return $this->badRequest('Invalid "dateEnd" parameter');
         }
 
+        try {
+            $collectivity = $this->collectivityParameterResolver->resolve($collectivityType, $collectivityCode);
+        } catch (InvalidCollectivityIdentifierException $e) {
+            return $this->badRequest($e->getMessage());
+        }
+
         $headers = [
             'Content-Type' => self::CONTENT_TYPE,
             'Content-Disposition' => \sprintf('attachment; filename="%s"', self::FILENAME),
@@ -175,6 +206,7 @@ final class GetRegulationsCsvController
 
         $isFullExport = $status === GetRegulationOrdersForApiQuery::STATUS_ALL
             && $inseeCode === null
+            && $collectivity === null
             && $parsedDateStart === null
             && $parsedDateEnd === null
             && $category === null
@@ -205,6 +237,7 @@ final class GetRegulationsCsvController
             new GetRegulationOrdersForCsvExportQuery(
                 vigueurStatus: $status,
                 inseeCode: $inseeCode,
+                collectivity: $collectivity,
                 dateStart: $parsedDateStart,
                 dateEnd: $parsedDateEnd,
                 category: $category,

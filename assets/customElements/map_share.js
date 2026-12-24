@@ -113,17 +113,17 @@ customElements.define('d-map-share', class extends HTMLElement {
         }
         const absoluteCarteUrl = new URL(this.#carteUrl, window.location.origin);
         const params = absoluteCarteUrl.searchParams;
-        // Reprend les paramètres de l'URL courante (filtres de la carte, code INSEE d'une commune)
-        // dans l'URL de l'iframe.
+        // Reprend les paramètres de l'URL courante (filtres de la carte, code INSEE d'une commune,
+        // collectivité du COG) dans l'URL de l'iframe.
         for (const [key, value] of new URLSearchParams(window.location.search)) {
             params.append(key, value);
         }
         this.#unfreezeDefaultStartDate(params);
         // Le zoom sur un arrêté, prioritaire côté serveur, ne doit pas prendre le dessus sur le centrage.
         params.delete('regulationOrderRecordUuid');
-        // La carte intégrée est centrée sur l'organisation sélectionnée. Avec un code INSEE dans l'URL,
-        // elle est centrée sur la commune (prioritaire côté serveur) et le choix d'organisation n'est
-        // pas proposé (cf. map/_share.html.twig).
+        // La carte intégrée est centrée sur l'organisation sélectionnée. Avec une collectivité ou un code
+        // INSEE dans l'URL, elle est centrée sur celle-ci (prioritaire côté serveur) et le choix
+        // d'organisation n'est pas proposé (cf. map/_share.html.twig).
         if (this.#orgSelect) {
             params.set('organizationUuid', this.#orgSelect.value);
         } else {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Controller\Map\Fragments;
 
 use App\Application\DateUtilsInterface;
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Repository\LocationRepositoryInterface;
 use App\Infrastructure\Controller\DTO\MapFilterDTO;
@@ -60,6 +61,8 @@ final class MapDraftsDataController
         );
         $form->handleRequest($request);
 
+        $collectivity = CollectivityIdentifier::tryFromParameters($request->query->getString('collectivityType'), $request->query->getString('collectivityCode'));
+
         $locationsAsGeoJson = $this->locationRepository->findAllForMapAsGeoJSON(
             $dto->displayPermanentRegulations,
             $dto->displayTemporaryRegulations,
@@ -69,6 +72,7 @@ final class MapDraftsDataController
             RegulationOrderRecordStatusEnum::DRAFT,
             $organizationUuids,
             $dto->displayHeavyGoodsVehicles,
+            $collectivity,
         );
 
         if (!$dto->displayZfe) {
@@ -84,6 +88,7 @@ final class MapDraftsDataController
             $dto->endDate,
             RegulationOrderRecordStatusEnum::DRAFT,
             $organizationUuids,
+            $collectivity,
         );
 
         $locations = json_decode($locationsAsGeoJson, true);

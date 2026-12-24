@@ -65,6 +65,17 @@ final class MapTilesControllerTest extends AbstractWebTestCase
         $this->assertNotSame('', $client->getResponse()->getContent());
     }
 
+    public function testRespectsCollectivityFilter(): void
+    {
+        $client = static::createClient();
+        $client->request('GET', '/carte/tiles/' . self::PARIS_TILE . '.mvt?collectivityType=departement&collectivityCode=93');
+        $this->assertResponseStatusCodeSame(200);
+
+        // Aucune restriction de la tuile n'intersecte cette collectivité (absente des données de test).
+        $client->request('GET', '/carte/tiles/' . self::PARIS_TILE . '.mvt?collectivityType=departement&collectivityCode=75');
+        $this->assertResponseStatusCodeSame(204);
+    }
+
     public function testHidesHeavyGoodsVehicleRestrictionsByDefault(): void
     {
         $client = static::createClient();

@@ -67,6 +67,7 @@ rm: ## Remove containers
 dbinstall: ## Setup databases
 	make dbmigrate
 	make data_install
+	make data_collectivities ARGS="--if-empty"
 	make console CMD="doctrine:database:create --env=test --if-not-exists"
 	make dbmigrate ARGS="--env=test"
 	make metabase_migrate ARGS="--env=test"
@@ -146,6 +147,9 @@ redisshell: ## Connect to the Redis container
 
 data_install: data_init ## Load data into database
 	make console CMD="app:data:fr_city ${ARGS}"
+
+data_collectivities: ## Load COG collectivities boundaries (communes, départements, EPCI, régions)
+	make console CMD="app:data:fr_collectivities ${ARGS}"
 
 data_init: data/fr_city.sql ## Initialize data sources
 
@@ -398,13 +402,6 @@ ci_metabase_export: ## Export data to Metabase
 	./tools/scalingodbtunnel dialog-metabase --host-url --port 10001 & ./tools/wait-for-it.sh 127.0.0.1:10001
 	make console CMD="app:metabase:export"
 
-ci_grist_sync: ## Run CI steps for Grist Sync workflow
-	make composer CMD="install -n --prefer-dist"
-	scalingo login --ssh --ssh-identity ~/.ssh/id_rsa
-	./tools/scalingodbtunnel dialog --host-url --no-docker --port 10000 & ./tools/wait-for-it.sh 127.0.0.1:10000 -t 60
-	make console CMD="app:grist:sync-organizations"
-	make console CMD="app:grist:sync-users"
-
 ci_ign_sync_report_statuses: ## Run CI steps for IGN Sync Report Statuses workflow
 	make composer CMD="install -n --prefer-dist"
 	scalingo login --ssh --ssh-identity ~/.ssh/id_rsa
@@ -439,6 +436,8 @@ scalingo-postdeploy: ## Scalingo postdeploy hook
 	$(MAKE) scalingo-review-app-init
 	@echo 'Executing migrations...'
 	php bin/console doctrine:migrations:migrate --no-interaction
+	@echo 'Load COG collectivities boundaries (first deployment only)'
+	php bin/console app:data:fr_collectivities --if-empty
 	@echo 'Update top organizations'
 	php bin/console app:map:refresh-top-published-organizations
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Regulation\Repository;
 
+use App\Domain\Country\France\CollectivityIdentifier;
 use App\Domain\Regulation\DTO\RegulationListFiltersDTO;
 use App\Domain\Regulation\RegulationOrderRecord;
 use App\Domain\User\Organization;
@@ -46,6 +47,7 @@ interface RegulationOrderRecordRepositoryInterface
     public function findUuidsForApi(
         string $vigueurStatus,
         ?string $inseeCode,
+        ?CollectivityIdentifier $collectivity,
         ?\DateTimeInterface $dateStart,
         ?\DateTimeInterface $dateEnd,
         ?string $category,
