@@ -35,7 +35,10 @@ final class SyncOrganizationAdministrativeBoundariesCommandHandler
         }
 
         try {
-            $geometry = $this->administrativeBoundariesGeometry->findByCodes($organization->getCode(), $organization->getCodeType());
+            // Le contour d'une DIR est la réunion de ses départements, celui des autres vient du code territorial
+            $geometry = $organization->isDir()
+                ? $this->administrativeBoundariesGeometry->findByDepartmentCodes($organization->getPerimeterDepartmentCodes())
+                : $this->administrativeBoundariesGeometry->findByCodes($organization->getCode(), $organization->getCodeType());
             $this->organizationGeometryImportLogger->info('Organization geometry synced', [
                 'siret' => $organization->getSiret(),
                 'name' => $organization->getName(),

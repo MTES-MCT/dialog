@@ -15,6 +15,7 @@
     <field name="codeType" length="15" type="string" nullable="true"/>
     <field name="departmentName" length="150" type="string" nullable="true"/>
     <field name="departmentCode" length="3" type="string" nullable="true"/>
+    <field name="perimeterDepartmentCodes" type="simple_array" nullable="true"/>
     <field name="geometry" type="geojson_geometry" column="geometry" nullable="true">
       <options>
         <option name="geometry_type">GEOMETRY</option>

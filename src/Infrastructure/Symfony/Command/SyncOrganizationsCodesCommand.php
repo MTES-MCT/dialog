@@ -45,10 +45,15 @@ class SyncOrganizationsCodesCommand extends Command
                 usleep(150000); // 150 ms de délai pour ne pas dépasser 7 req/s
                 $organization
                     ->setName($organizationFetchedView->name)
-                    ->setCode($organizationFetchedView->code)
-                    ->setCodeType($organizationFetchedView->codeType)
                     ->setDepartmentName($organizationFetchedView->departmentName)
                     ->setDepartmentCode($organizationFetchedView->departmentCode);
+
+                // Le type DIR est choisi dans le back-office : le SIRET ne permet pas de le retrouver
+                if (!$organization->isDir()) {
+                    $organization
+                        ->setCode($organizationFetchedView->code)
+                        ->setCodeType($organizationFetchedView->codeType);
+                }
 
                 if ($organizationFetchedView->establishmentAddress && $organizationFetchedView->establishmentZipCode && $organizationFetchedView->establishmentCity) {
                     if ($establishment = $organization->getEstablishment()) {

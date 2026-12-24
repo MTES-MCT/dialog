@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User;
 
+use App\Domain\Organization\Enum\OrganizationCodeTypeEnum;
 use App\Domain\Organization\Establishment\Establishment;
 
 class Organization
@@ -15,6 +16,8 @@ class Organization
     private ?string $codeType = null;
     private ?string $departmentName = null;
     private ?string $departmentCode = null;
+    /** @var string[] */
+    private array $perimeterDepartmentCodes = [];
     private ?string $geometry;
     private ?Establishment $establishment = null;
     private \DateTimeInterface $createdAt;
@@ -111,6 +114,30 @@ class Organization
         return \sprintf('%s (%s)', $this->getDepartmentName(), $this->getDepartmentCode());
     }
 
+    /**
+     * Départements formant le périmètre d'une DIR : son contour est la réunion de ces départements.
+     * Sans objet pour les autres types d'organisation, dont le contour vient du code territorial.
+     *
+     * @return string[]
+     */
+    public function getPerimeterDepartmentCodes(): array
+    {
+        return $this->perimeterDepartmentCodes;
+    }
+
+    /**
+     * @param string[] $perimeterDepartmentCodes
+     */
+    public function setPerimeterDepartmentCodes(array $perimeterDepartmentCodes): self
+    {
+        $perimeterDepartmentCodes = array_values(array_unique($perimeterDepartmentCodes));
+        sort($perimeterDepartmentCodes, \SORT_STRING);
+
+        $this->perimeterDepartmentCodes = $perimeterDepartmentCodes;
+
+        return $this;
+    }
+
     public function getEstablishment(): ?Establishment
     {
         return $this->establishment;
@@ -176,13 +203,21 @@ class Organization
         return $this;
     }
 
+    public function isDir(): bool
+    {
+        return OrganizationCodeTypeEnum::DIR->value === $this->codeType;
+    }
+
     public function getCodeWithType(): string
     {
-        if (!$this->getCode() || !$this->getCodeType()) {
+        // Une DIR n'a pas de code territorial : on affiche les départements de son périmètre
+        $code = $this->isDir() ? implode(', ', $this->perimeterDepartmentCodes) : $this->getCode();
+
+        if (!$code || !$this->getCodeType()) {
             return 'N/A';
         }
 
-        return \sprintf('%s (%s)', $this->getCode(), $this->getCodeType());
+        return \sprintf('%s (%s)', $code, $this->getCodeType());
     }
 
     public function update(string $name): void

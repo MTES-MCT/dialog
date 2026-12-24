@@ -27,6 +27,15 @@ final class CollectivityRepositoryTest extends KernelTestCase
         $this->assertNull($this->repository->findMapBbox($identifier));
     }
 
+    public function testFindAllByType(): void
+    {
+        $this->assertSame(
+            [['code' => '93', 'name' => 'Seine-Saint-Denis']],
+            $this->repository->findAllByType(CollectivityTypeEnum::DEPARTEMENT),
+        );
+        $this->assertSame([], $this->repository->findAllByType(CollectivityTypeEnum::EPCI));
+    }
+
     public function testReplaceAllFromGeoJSONFeaturesInsertsInBatches(): void
     {
         $features = (static function (): \Generator {
