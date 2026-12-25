@@ -122,7 +122,7 @@
                 {% endif %}
             </div>
         </div>
-        {% if not isReadOnly and (generalInfo.isSourceDialog or generalInfo.isDraft) %}
+        {% if canUpdate %}
             <ul class="app-card__actions app-card--measure-{{ measure.type }}">
                 <li>
                     <form method="POST" action="{{ path('fragment_regulations_measure_duplicate', { regulationOrderRecordUuid: generalInfo.uuid, uuid: measure.uuid})}}">

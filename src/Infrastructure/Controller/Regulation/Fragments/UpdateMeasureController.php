@@ -69,6 +69,7 @@ final class UpdateMeasureController extends AbstractRegulationController
     public function __invoke(Request $request, string $regulationOrderRecordUuid, string $uuid): Response
     {
         $regulationOrderRecord = $this->getRegulationOrderRecord($regulationOrderRecordUuid);
+        $this->denyAccessUnlessCanUpdate($regulationOrderRecord);
         $regulationOrder = $regulationOrderRecord->getRegulationOrder();
         $organization = $regulationOrderRecord->getOrganization();
         // Calculée avant le traitement du formulaire : en cas d'échec d'une requête

@@ -20,6 +20,7 @@ final class RegulationOrderListItemView
         public readonly ?LocationViewInterface $location,
         public readonly ?\DateTimeInterface $startDate,
         public readonly ?\DateTimeInterface $endDate,
+        public readonly bool $canUpdate = false,
     ) {
     }
 
@@ -28,7 +29,7 @@ final class RegulationOrderListItemView
         return $this->source->isDialog();
     }
 
-    public static function fromRow(array $row): self
+    public static function fromRow(array $row, bool $canUpdate): self
     {
         $locationView = null;
 
@@ -66,6 +67,7 @@ final class RegulationOrderListItemView
             location: $locationView,
             startDate: $startDate,
             endDate: $endDate,
+            canUpdate: $canUpdate,
         );
     }
 }

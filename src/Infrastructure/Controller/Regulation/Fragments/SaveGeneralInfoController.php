@@ -49,6 +49,7 @@ final class SaveGeneralInfoController extends AbstractRegulationController
         /** @var AbstractAuthenticatedUser */
         $user = $this->security->getUser();
         $regulationOrderRecord = $this->getRegulationOrderRecord($uuid);
+        $this->denyAccessUnlessCanUpdate($regulationOrderRecord);
         $organizationUuid = $regulationOrderRecord->getOrganizationUuid();
 
         $dto = new RegulationOrderTemplateDTO();
@@ -94,7 +95,7 @@ final class SaveGeneralInfoController extends AbstractRegulationController
                     name: 'regulation/fragments/_general_info.updated.stream.html.twig',
                     context: [
                         'generalInfo' => $generalInfo,
-                        'canEdit' => $generalInfo->isSourceDialog(),
+                        'canUpdate' => $this->canUpdate($regulationOrderRecord),
                         'regulationOrderRecord' => $regulationOrderRecord,
                         'measureFormsOutdated' => $measureFormsOutdated,
                         'zfeChanged' => $zfeChanged,

@@ -11,6 +11,7 @@ use App\Application\Regulation\View\RegulationOrderListItemView;
 use App\Domain\Regulation\Enum\RegulationOrderRecordSourceEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
+use App\Domain\Regulation\Specification\CanUpdateRegulation;
 use PHPUnit\Framework\TestCase;
 
 final class GetLatestRegulationsQueryHandlerTest extends TestCase
@@ -33,6 +34,7 @@ final class GetLatestRegulationsQueryHandlerTest extends TestCase
                 'numberedRoad' => null,
                 'organizationName' => 'DiaLog',
                 'organizationUuid' => 'dcab837f-4460-4355-99d5-bf4891c35f8f',
+                'updatable' => true,
             ],
         ];
 
@@ -43,7 +45,7 @@ final class GetLatestRegulationsQueryHandlerTest extends TestCase
             ->with($organizationUuids, 4)
             ->willReturn($rows);
 
-        $handler = new GetLatestRegulationsQueryHandler($repository);
+        $handler = new GetLatestRegulationsQueryHandler($repository, new CanUpdateRegulation());
         $regulations = $handler(new GetLatestRegulationsQuery($organizationUuids));
 
         $this->assertEquals(
@@ -63,6 +65,7 @@ final class GetLatestRegulationsQueryHandlerTest extends TestCase
                     ),
                     new \DateTimeImmutable($startDate),
                     null,
+                    true,
                 ),
             ],
             $regulations,

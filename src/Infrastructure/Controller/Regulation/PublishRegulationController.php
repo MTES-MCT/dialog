@@ -43,6 +43,7 @@ final class PublishRegulationController extends AbstractRegulationController
     public function __invoke(Request $request, string $uuid): Response
     {
         $regulationOrderRecord = $this->getRegulationOrderRecord($uuid);
+        $this->denyAccessUnlessCanUpdate($regulationOrderRecord);
 
         if (!$this->security->isGranted(RegulationOrderRecordVoter::PUBLISH, $regulationOrderRecord)) {
             throw new AccessDeniedHttpException();

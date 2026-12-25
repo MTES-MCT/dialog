@@ -17,6 +17,7 @@ use App\Domain\Regulation\Enum\RegulationOrderRecordSourceEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Enum\RegulationOrderTypeEnum;
 use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
+use App\Domain\Regulation\Specification\CanUpdateRegulation;
 use PHPUnit\Framework\TestCase;
 
 final class GetRegulationsQueryHandlerTest extends TestCase
@@ -40,6 +41,7 @@ final class GetRegulationsQueryHandlerTest extends TestCase
                 'rawGeoJSON' => 'rawgeojson label',
                 'organizationName' => 'DiaLog',
                 'organizationUuid' => 'dcab837f-4460-4355-99d5-bf4891c35f8f',
+                'updatable' => true,
             ],
             [
                 'uuid' => '3d1c6ec7-28f5-4b6b-be71-b0920e85b4bf',
@@ -53,6 +55,7 @@ final class GetRegulationsQueryHandlerTest extends TestCase
                 'numberedRoad' => null,
                 'organizationName' => 'DiaLog',
                 'organizationUuid' => 'dcab837f-4460-4355-99d5-bf4891c35f8f',
+                'updatable' => true,
             ],
             [
                 'uuid' => 'ef5b3632-8525-41b5-9e84-3116d9089610',
@@ -66,6 +69,7 @@ final class GetRegulationsQueryHandlerTest extends TestCase
                 'numberedRoad' => 'D123#Ardennes',
                 'organizationName' => 'DiaLog',
                 'organizationUuid' => 'dcab837f-4460-4355-99d5-bf4891c35f8f',
+                'updatable' => true,
             ],
             [
                 'uuid' => '0658c9b2-611b-7e35-8000-a29db4dbd687',
@@ -82,6 +86,7 @@ final class GetRegulationsQueryHandlerTest extends TestCase
                 'zone' => 'Centre-ville',
                 'organizationName' => 'DiaLog',
                 'organizationUuid' => 'dcab837f-4460-4355-99d5-bf4891c35f8f',
+                'updatable' => true,
             ],
         ];
 
@@ -104,7 +109,7 @@ final class GetRegulationsQueryHandlerTest extends TestCase
                 'items' => $rows,
             ]);
 
-        $handler = new GetRegulationsQueryHandler($regulationOrderRecordRepository);
+        $handler = new GetRegulationsQueryHandler($regulationOrderRecordRepository, new CanUpdateRegulation());
         $regulationOrders = $handler(new GetRegulationsQuery($dto));
 
         $pagination = new Pagination(

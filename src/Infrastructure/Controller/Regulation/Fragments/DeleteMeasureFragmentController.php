@@ -50,6 +50,7 @@ final class DeleteMeasureFragmentController extends AbstractRegulationController
     public function __invoke(Request $request, string $regulationOrderRecordUuid, string $uuid): Response
     {
         $regulationOrderRecord = $this->getRegulationOrderRecord($regulationOrderRecordUuid);
+        $this->denyAccessUnlessCanUpdate($regulationOrderRecord);
 
         /** @var Measure|null */
         $measure = $this->queryBus->handle(new GetMeasureByUuidQuery($uuid));

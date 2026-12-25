@@ -6,11 +6,13 @@ namespace App\Application\Regulation\Query;
 
 use App\Application\Regulation\View\RegulationOrderListItemView;
 use App\Domain\Regulation\Repository\RegulationOrderRecordRepositoryInterface;
+use App\Domain\Regulation\Specification\CanUpdateRegulation;
 
 final class GetLatestRegulationsQueryHandler
 {
     public function __construct(
         private RegulationOrderRecordRepositoryInterface $repository,
+        private CanUpdateRegulation $canUpdateRegulation,
     ) {
     }
 
@@ -22,7 +24,13 @@ final class GetLatestRegulationsQueryHandler
         $regulationOrderViews = [];
 
         foreach ($rows as $row) {
-            $regulationOrderViews[] = RegulationOrderListItemView::fromRow($row);
+            $canUpdate = $this->canUpdateRegulation->isSatisfiedBy(
+                $row['organizationUuid'],
+                (bool) $row['updatable'],
+                $row['status'],
+                $query->organizationUuids,
+            );
+            $regulationOrderViews[] = RegulationOrderListItemView::fromRow($row, $canUpdate);
         }
 
         return $regulationOrderViews;

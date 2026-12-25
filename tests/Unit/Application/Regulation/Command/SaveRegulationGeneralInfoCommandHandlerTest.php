@@ -71,6 +71,7 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
                         category: RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
                         title: 'Interdiction de circuler',
                         subject: RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+                        updatable: true,
                     ),
                 ),
             )
@@ -112,6 +113,7 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
         $command->title = 'Interdiction de circuler';
         $command->subject = RegulationSubjectEnum::ROAD_MAINTENANCE->value;
         $command->organization = $this->organization;
+        $command->updatable = true;
 
         $result = $handler($command);
 
@@ -158,6 +160,7 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
                 null,
                 $this->regulationOrderTemplate,
                 'https://www.exemple.fr/zfe',
+                true,
             );
 
         $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
@@ -195,6 +198,7 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
         $command->title = 'Interdiction de circuler';
         $command->regulationOrderTemplateUuid = '92fc487a-b795-4583-88e6-0b83d23910cc';
         $command->websiteUrl = 'https://www.exemple.fr/zfe';
+        $command->updatable = true;
 
         $result = $handler($command);
         $this->assertSame($regulationOrderRecord, $result);

@@ -2,9 +2,6 @@
 {% if isAuthenticated %}
     {% set duplicateCsrfToken = csrf_token('duplicate-regulation') %}
     {% set deleteCsrfToken = csrf_token('delete-regulation') %}
-    {% set userOrganizationUuids = app.user.getUserOrganizationUuids %}
-{% else %}
-    {% set userOrganizationUuids = [] %}
 {% endif %}
 
 {% set currentSort = sort|default(null) %}
@@ -56,7 +53,6 @@
         <tbody>
             {% for regulation in pagination.items %}
                 {% set location = regulation.location %}
-                {% set belongsToOrganizationUsers = isAuthenticated and (regulation.organizationUuid in userOrganizationUuids) %}
                 <tr>
                     <td>
                         {{ regulation.identifier }}
@@ -86,7 +82,7 @@
                     </td>
                     <td>
                         <div class="fr-btns-group fr-btns-group--inline-sm">
-                            {% if belongsToOrganizationUsers and (regulation.isSourceDialog or regulation.status == 'draft') %}
+                            {% if regulation.canUpdate %}
                                 {% if regulation.status == 'published' %}
                                     <a title="{{ 'common.see'|trans }}" href="{{ path('app_regulation_detail', { uuid: regulation.uuid }) }}" class="fr-btn fr-icon-eye-line fr-btn--tertiary-no-outline">
                                         {{ 'common.see'|trans }}
@@ -100,7 +96,7 @@
                                     {{ 'common.see'|trans }}
                                 </a>
                             {% endif %}
-                            {% if belongsToOrganizationUsers and (regulation.isSourceDialog or regulation.status == 'draft') %}
+                            {% if regulation.canUpdate %}
                                 <form
                                     method="POST"
                                     action="{{ path('app_regulation_delete', { uuid: regulation.uuid }) }}"

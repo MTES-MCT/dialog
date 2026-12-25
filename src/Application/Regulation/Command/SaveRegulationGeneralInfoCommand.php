@@ -19,6 +19,7 @@ final class SaveRegulationGeneralInfoCommand implements CommandInterface
     public ?string $otherCategoryText = null;
     public ?string $title;
     public ?Organization $organization;
+    public bool $updatable = true;
 
     public ?string $regulationOrderTemplateUuid = null;
     // Lien vers la page d'information de la collectivité : propre aux arrêtés ZFE
@@ -44,6 +45,7 @@ final class SaveRegulationGeneralInfoCommand implements CommandInterface
         $command->title = $regulationOrder?->getTitle();
         $command->regulationOrderTemplateUuid = $regulationOrder?->getRegulationOrderTemplate()?->getUuid();
         $command->websiteUrl = $regulationOrder?->getWebsiteUrl();
+        $command->updatable = $regulationOrder?->isUpdatable() ?? true;
 
         return $command;
     }

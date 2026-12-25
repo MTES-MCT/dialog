@@ -1,11 +1,11 @@
 {# Bloc « Site de la collectivité » de la page d'un arrêté : il n'existe que pour un arrêté ZFE.
    Le turbo-frame est toujours rendu, vide hors ZFE, pour pouvoir être remplacé quand l'objet de l'arrêté change. #}
 <turbo-frame id="block_website_url">
-    {% if isZfe and (canEdit or websiteUrl) %}
+    {% if isZfe and (canUpdate or websiteUrl) %}
         <div class="app-card app-card--raised fr-mt-2w" data-testid="website_url">
             <div class="app-card__content">
                 <h3 class="fr-h4 fr-mb-2w">{{ 'regulation.website_url'|trans }}</h3>
-                {% if canEdit %}
+                {% if canUpdate %}
                     <div class="fr-mt-1v fr-text--sm fr-x-text--mention-grey">
                         {{ 'regulation.website_url.description'|trans }}
                     </div>
@@ -21,7 +21,7 @@
                         {{- websiteUrl|replace({'https://': '', 'http://': ''})|u.truncate(25, '...') -}}
                     </a>
                 {% endif %}
-                {% if canEdit %}
+                {% if canUpdate %}
                     <form method="GET" action="{{ path('fragment_regulations_website_url_form', { uuid }) }}" class="fr-mt-2w">
                         {% if websiteUrl %}
                             <button
