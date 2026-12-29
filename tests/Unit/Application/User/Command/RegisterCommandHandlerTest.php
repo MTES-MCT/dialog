@@ -123,6 +123,7 @@ final class RegisterCommandHandlerTest extends TestCase
                 payload: [
                     'fullName' => 'Mathieu MARCHOIS',
                     'contactEmail' => ' mathieu@fairness.coop ',
+                    'userUuid' => '0de5692b-cab1-494c-804d-765dc14df674',
                 ],
                 subjectParams: ['%email%' => ' mathieu@fairness.coop '],
             )));

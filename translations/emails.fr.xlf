@@ -322,6 +322,10 @@
                 <source>registration.email.new_user_for_registration_notification.subject</source>
                 <target>Nouvel utilisateur à valider : %email%</target>
             </trans-unit>
+            <trans-unit id="registration.email.new_user_for_registration_notification.link">
+                <source>registration.email.new_user_for_registration_notification.link</source>
+                <target>Voir l'utilisateur dans le back-office</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>
