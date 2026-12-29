@@ -38,6 +38,7 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
         $this->assertEquals([
             ['replace', 'block_general_info'],
             ['update', 'regulation-detail'],
+            ['update', 'block_status'],
             ['update', 'block_publication'],
         ], $streams);
         $this->assertSame('Arrêté permanent FO3/2023', $crawler->filter('turbo-stream[target="regulation-detail"]')->text());
@@ -65,6 +66,7 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
         $this->assertEquals([
             ['replace', 'block_general_info'],
             ['update', 'regulation-detail'],
+            ['update', 'block_status'],
             ['replace', 'block_measure_' . MeasureFixture::UUID_PERMANENT_ONLY_ONE],
             ['replace', 'block_measure'],
             ['update', 'block_publication'],
@@ -73,6 +75,43 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
 
         $addMeasureBtn = $crawler->filter('turbo-stream[target="block_measure"]')->selectButton('Ajouter une mesure');
         $this->assertSame('http://localhost/_fragment/regulations/' . RegulationOrderRecordFixture::UUID_PERMANENT . '/measure/add', $addMeasureBtn->form()->getUri());
+    }
+
+    public function testEditCategoryToPermanentRemovesPeriodEndDates(): void
+    {
+        $client = $this->login();
+
+        // L'arrêté publié des fixtures est temporaire et terminé (10/03 → 28/03/2023)
+        $crawler = $client->request('GET', '/regulations/' . RegulationOrderRecordFixture::UUID_PUBLISHED);
+        $this->assertSame('Passé', $crawler->filter('[data-testid="status-badge"]')->text());
+
+        $crawler = $client->request('GET', '/_fragment/regulations/general_info/form/' . RegulationOrderRecordFixture::UUID_PUBLISHED);
+        $this->assertResponseStatusCodeSame(200);
+
+        $form = $crawler->selectButton('Valider')->form();
+        $values = $form->getPhpValues();
+        $values['general_info_form']['category'] = RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
+        $crawler = $client->request($form->getMethod(), $form->getUri(), $values, $form->getPhpFiles());
+
+        $this->assertResponseStatusCodeSame(200);
+
+        // Un arrêté permanent n'a pas de fin : le statut et les périodes de la mesure sont re-rendus sans date de fin
+        $this->assertSame('En vigueur', $crawler->filter('turbo-stream[target="block_status"] [data-testid="status-badge"]')->text());
+        $measure = $crawler->filter('turbo-stream[target="block_measure_' . MeasureFixture::UUID_PUBLISHED . '"]');
+        $this->assertStringContainsString('à partir du 10/03/2023 à 00h00', $measure->text());
+        $this->assertStringContainsString('à partir du 28/03/2023 à 08h00', $measure->text());
+        $this->assertStringNotContainsString('au 20/03/2023', $measure->text());
+        $this->assertStringNotContainsString('au 28/03/2023', $measure->text());
+
+        // Le statut est le même sur la page de l'arrêté et dans la liste des arrêtés
+        // (même vue et même badge que le tableau de bord)
+        $crawler = $client->request('GET', '/regulations/' . RegulationOrderRecordFixture::UUID_PUBLISHED);
+        $this->assertSame('En vigueur', $crawler->filter('[data-testid="status-badge"]')->text());
+
+        $crawler = $client->request('GET', '/regulations?identifier=FO2%2F2023');
+        $row = $crawler->filter('[data-testid="app-regulation-table"] tbody > tr')->eq(0)->filter('td');
+        $this->assertSame('à partir du 10/03/2023', $row->eq(2)->text());
+        $this->assertSame('En vigueur', $row->eq(4)->text());
     }
 
     public function testEditCategoryChangeWithoutMeasureRendersAddMeasureForm(): void
@@ -94,6 +133,7 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
         $this->assertEquals([
             ['replace', 'block_general_info'],
             ['update', 'regulation-detail'],
+            ['update', 'block_status'],
             ['replace', 'block_measure'],
             ['update', 'block_publication'],
         ], $streams);
@@ -123,6 +163,7 @@ final class SaveRegulationGeneralInfoControllerTest extends AbstractWebTestCase
         $this->assertEquals([
             ['replace', 'block_general_info'],
             ['update', 'regulation-detail'],
+            ['update', 'block_status'],
             ['replace', 'block_measure'],
             ['replace', 'block_website_url'],
             ['update', 'block_publication'],
