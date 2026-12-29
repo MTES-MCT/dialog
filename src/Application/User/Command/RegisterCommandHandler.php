@@ -59,8 +59,11 @@ final class RegisterCommandHandler
             ? UserAccountStatusEnum::VALIDATED->value
             : UserAccountStatusEnum::PENDING->value;
 
+        // L'identifiant est généré avant l'envoi du mail au support, qui contient un lien vers la fiche du compte.
+        $userUuid = $this->idFactory->make();
+
         if (!$isWhitelisted) {
-            $this->sendNotificationEmailForValidation($command);
+            $this->sendNotificationEmailForValidation($command, $userUuid);
         }
 
         // Pending accounts become owner only once validated (see SetUserAccountStatusCommandHandler).
@@ -68,7 +71,7 @@ final class RegisterCommandHandler
             && (!$organizationView->hasOrganizationUsers || 0 === $this->organizationUserRepository->countOwnersByOrganizationUuid($organization->getUuid()));
 
         $now = $this->dateUtils->getNow();
-        $user = (new User($this->idFactory->make()))
+        $user = (new User($userUuid))
             ->setFullName($command->fullName)
             ->setEmail($email)
             ->setRoles([UserRolesEnum::ROLE_USER->value])
@@ -95,7 +98,7 @@ final class RegisterCommandHandler
         return $user;
     }
 
-    private function sendNotificationEmailForValidation(RegisterCommand $command): void
+    private function sendNotificationEmailForValidation(RegisterCommand $command, string $userUuid): void
     {
         try {
             $this->mailer->send(new Mail(
@@ -106,6 +109,7 @@ final class RegisterCommandHandler
                 payload: [
                     'fullName' => $command->fullName,
                     'contactEmail' => $command->email,
+                    'userUuid' => $userUuid,
                 ],
                 subjectParams: ['%email%' => $command->email],
             ));

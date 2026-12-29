@@ -144,6 +144,26 @@ final class UserCrudControllerTest extends AbstractWebTestCase
         );
     }
 
+    public function testRefuseUserAccountFromEditPage(): void
+    {
+        $userUuid = 'd47badd9-989e-472b-a80e-9df642e93880';
+
+        $client = $this->login(UserFixture::DEPARTMENT_93_ADMIN_EMAIL);
+
+        // La fiche du compte (cible du lien du mail « Nouvel utilisateur à valider ») propose aussi l'action.
+        $client->request('POST', $this->findAccountStatusActionUrl($client, 'refuseUserAccount', $userUuid, 'edit'));
+
+        $this->assertResponseStatusCodeSame(302);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+        $this->assertSame(
+            UserAccountStatusEnum::REFUSED->value,
+            $userRepository->findOneByUuid($userUuid)->getAccountStatus(),
+        );
+    }
+
     public function testValidateUserAccountWithRoleUser(): void
     {
         $client = $this->login();
@@ -184,11 +204,12 @@ final class UserCrudControllerTest extends AbstractWebTestCase
         $this->assertAccountStatusUnchanged($userUuid);
     }
 
-    private function findAccountStatusActionUrl(KernelBrowser $client, string $crudAction, string $userUuid): string
+    private function findAccountStatusActionUrl(KernelBrowser $client, string $crudAction, string $userUuid, string $page = 'index'): string
     {
         $crawler = $client->request('GET', '/admin?' . http_build_query([
-            'crudAction' => 'index',
+            'crudAction' => $page,
             'crudControllerFqcn' => UserCrudController::class,
+            ...('edit' === $page ? ['entityId' => $userUuid] : []),
         ]));
         $this->assertResponseStatusCodeSame(200);
 

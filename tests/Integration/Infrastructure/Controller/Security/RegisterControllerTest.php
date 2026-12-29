@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Infrastructure\Controller\Security;
 
+use App\Domain\User\Repository\UserRepositoryInterface;
+use App\Infrastructure\Controller\Admin\UserCrudController;
 use App\Tests\Integration\Infrastructure\Controller\AbstractWebTestCase;
+use Symfony\Component\DomCrawler\Crawler;
 
 final class RegisterControllerTest extends AbstractWebTestCase
 {
@@ -35,6 +38,20 @@ final class RegisterControllerTest extends AbstractWebTestCase
         $this->assertEmailAddressContains($supportEmail, 'to', 'support@dialog.beta.gouv.fr');
         $this->assertEmailSubjectContains($supportEmail, 'Nouvel utilisateur à valider : lucie@example.com');
         $this->assertEmailHtmlBodyContains($supportEmail, 'Un nouvel utilisateur a été créé et nécessite votre validation.');
+
+        // Le mail au support contient un lien direct vers la fiche du compte dans le back-office.
+        $user = static::getContainer()->get(UserRepositoryInterface::class)->findOneByEmail('lucie@example.com');
+        $backOfficeLink = (new Crawler($supportEmail->getHtmlBody()))->filter('a');
+        $this->assertSame('Voir l\'utilisateur dans le back-office', $backOfficeLink->text());
+        $this->assertSame(
+            'https://dialog.beta.gouv.fr/admin?' . http_build_query([
+                'crudAction' => 'edit',
+                'crudControllerFqcn' => UserCrudController::class,
+                'entityId' => $user->getUuid(),
+            ]),
+            $backOfficeLink->attr('href'),
+        );
+
         $email = $this->getMailerMessage(1);
         $this->assertEmailHtmlBodyContains($email, 'Pour activer votre compte, veuillez valider votre adresse email en utilisant le bouton de confirmation ci-dessous :');
 

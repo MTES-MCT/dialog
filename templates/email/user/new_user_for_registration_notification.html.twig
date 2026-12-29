@@ -8,5 +8,10 @@
             {{ 'contact'|trans ~ fullName }}</br>
             {{ 'email'|trans ~ contactEmail }}</br>
         </address>
+        <p>
+            <a href="{{ baseUrl ~ path('app_admin', { crudAction: 'edit', crudControllerFqcn: 'App\\Infrastructure\\Controller\\Admin\\UserCrudController', entityId: userUuid }) }}">
+                {{ 'registration.email.new_user_for_registration_notification.link'|trans }}
+            </a>
+        </p>
     </body>
 </html>

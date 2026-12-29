@@ -117,6 +117,9 @@ final class UserCrudController extends AbstractCrudController
             ->add(Crud::PAGE_INDEX, $exportCsv)
             ->add(Crud::PAGE_INDEX, $validateAccount)
             ->add(Crud::PAGE_INDEX, $refuseAccount)
+            // Le mail « Nouvel utilisateur à valider » pointe vers la fiche du compte : la validation doit y être possible.
+            ->add(Crud::PAGE_EDIT, $validateAccount)
+            ->add(Crud::PAGE_EDIT, $refuseAccount)
         ;
     }
 
