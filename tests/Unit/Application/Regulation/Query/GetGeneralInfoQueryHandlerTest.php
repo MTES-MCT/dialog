@@ -83,6 +83,44 @@ final class GetGeneralInfoQueryHandlerTest extends TestCase
         );
     }
 
+    public function testPermanentRegulationHasNoEndDate(): void
+    {
+        $repository = $this->createMock(RegulationOrderRecordRepositoryInterface::class);
+        $repository
+            ->expects(self::once())
+            ->method('findGeneralInformation')
+            ->willReturn([
+                'uuid' => '3d1c6ec7-28f5-4b6b-be71-b0920e85b4bf',
+                'identifier' => 'FO1/2024',
+                'organizationName' => 'DiaLog',
+                'organizationUuid' => 'a8439603-40f7-4b1e-8a35-cee9e53b98d4',
+                'organizationLogo' => null,
+                'status' => RegulationOrderRecordStatusEnum::PUBLISHED->value,
+                'source' => RegulationOrderRecordSourceEnum::DIALOG->value,
+                'regulationOrderUuid' => 'fce8177b-3737-4b4e-933d-fe29d0092c89',
+                'regulationOrderTemplateUuid' => null,
+                'category' => 'permanentRegulation',
+                'subject' => 'other',
+                'otherCategoryText' => null,
+                'title' => 'title 1',
+                'websiteUrl' => null,
+                'overallStartDate' => '2022-12-07',
+                // Date de fin restée sur une période (arrêté saisi comme temporaire à l'origine)
+                'overallEndDate' => '2022-12-17',
+                'organizationAddress' => null,
+                'organizationZipCode' => null,
+                'organizationCity' => null,
+                'organizationDepartment' => null,
+                'organizationAddressComplement' => null,
+            ]);
+
+        $handler = new GetGeneralInfoQueryHandler($repository);
+        $generalInfo = $handler(new GetGeneralInfoQuery('3d1c6ec7-28f5-4b6b-be71-b0920e85b4bf'));
+
+        $this->assertEquals(new \DateTimeImmutable('2022-12-07'), $generalInfo->startDate);
+        $this->assertNull($generalInfo->endDate);
+    }
+
     public function testNotFound(): void
     {
         $this->expectException(RegulationOrderRecordNotFoundException::class);

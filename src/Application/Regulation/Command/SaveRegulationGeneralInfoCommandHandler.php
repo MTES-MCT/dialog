@@ -68,6 +68,7 @@ final class SaveRegulationGeneralInfoCommandHandler
 
         $command->regulationOrderRecord->updateOrganization($command->organization);
         $regulationOrder = $command->regulationOrderRecord->getRegulationOrder();
+        $wasPermanent = $regulationOrder->isPermanent();
 
         $regulationOrder->update(
             identifier: $command->identifier,
@@ -78,6 +79,17 @@ final class SaveRegulationGeneralInfoCommandHandler
             regulationOrderTemplate: $regulationOrderTemplate,
             websiteUrl: $command->websiteUrl,
         );
+
+        // Un arrêté permanent n'a pas de fin : quand un arrêté temporaire devient permanent,
+        // on retire les dates de fin de ses périodes, que le formulaire de mesure ne permet
+        // plus de modifier.
+        if (!$wasPermanent && $regulationOrder->isPermanent()) {
+            foreach ($regulationOrder->getMeasures() as $measure) {
+                foreach ($measure->getPeriods() as $period) {
+                    $period->removeEndDateTime();
+                }
+            }
+        }
 
         $this->commandBus->handle(new CreateRegulationOrderHistoryCommand($regulationOrder, ActionTypeEnum::UPDATE->value));
 

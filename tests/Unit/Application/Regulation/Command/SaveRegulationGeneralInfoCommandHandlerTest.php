@@ -11,11 +11,13 @@ use App\Application\Regulation\Command\CreateRegulationOrderHistoryCommand;
 use App\Application\Regulation\Command\SaveRegulationGeneralInfoCommand;
 use App\Application\Regulation\Command\SaveRegulationGeneralInfoCommandHandler;
 use App\Application\Regulation\Query\RegulationOrderTemplate\GetRegulationOrderTemplateQuery;
+use App\Domain\Condition\Period\Period;
 use App\Domain\Regulation\Enum\ActionTypeEnum;
 use App\Domain\Regulation\Enum\RegulationOrderCategoryEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordSourceEnum;
 use App\Domain\Regulation\Enum\RegulationOrderRecordStatusEnum;
 use App\Domain\Regulation\Enum\RegulationSubjectEnum;
+use App\Domain\Regulation\Measure;
 use App\Domain\Regulation\RegulationOrder;
 use App\Domain\Regulation\RegulationOrderRecord;
 use App\Domain\Regulation\RegulationOrderTemplate;
@@ -198,5 +200,97 @@ final class SaveRegulationGeneralInfoCommandHandlerTest extends TestCase
 
         $result = $handler($command);
         $this->assertSame($regulationOrderRecord, $result);
+    }
+
+    public function testUpdateFromTemporaryToPermanentRemovesPeriodEndDates(): void
+    {
+        $regulationOrder = new RegulationOrder(
+            uuid: 'd035fec0-30f3-4134-95b9-d74c68eb53e3',
+            identifier: 'FO2/2023',
+            category: RegulationOrderCategoryEnum::TEMPORARY_REGULATION->value,
+            title: 'Interdiction de circuler',
+            subject: RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+        );
+
+        $period1 = $this->createMock(Period::class);
+        $period1->expects(self::once())->method('removeEndDateTime');
+        $period2 = $this->createMock(Period::class);
+        $period2->expects(self::once())->method('removeEndDateTime');
+
+        $measure = $this->createMock(Measure::class);
+        $measure
+            ->expects(self::once())
+            ->method('getPeriods')
+            ->willReturn([$period1, $period2]);
+        $regulationOrder->addMeasure($measure);
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord
+            ->expects(self::once())
+            ->method('getRegulationOrder')
+            ->willReturn($regulationOrder);
+
+        $handler = new SaveRegulationGeneralInfoCommandHandler(
+            $this->idFactory,
+            $this->regulationOrderRepository,
+            $this->regulationOrderRecordRepository,
+            new \DateTimeImmutable('2022-01-09'),
+            $this->queryBus,
+            $this->commandBus,
+        );
+
+        $command = new SaveRegulationGeneralInfoCommand($regulationOrderRecord);
+        $command->identifier = 'FO2/2023';
+        $command->organization = $this->organization;
+        $command->category = RegulationOrderCategoryEnum::PERMANENT_REGULATION->value;
+        $command->subject = RegulationSubjectEnum::ROAD_MAINTENANCE->value;
+        $command->title = 'Interdiction de circuler';
+
+        $handler($command);
+
+        $this->assertTrue($regulationOrder->isPermanent());
+    }
+
+    public function testUpdatePermanentKeepsPeriodsUntouched(): void
+    {
+        $regulationOrder = new RegulationOrder(
+            uuid: 'd035fec0-30f3-4134-95b9-d74c68eb53e3',
+            identifier: 'FO2/2023',
+            category: RegulationOrderCategoryEnum::PERMANENT_REGULATION->value,
+            title: 'Interdiction de circuler',
+            subject: RegulationSubjectEnum::ROAD_MAINTENANCE->value,
+        );
+
+        // Déjà permanent, ou qui redevient temporaire : les périodes ne sont pas modifiées
+        $measure = $this->createMock(Measure::class);
+        $measure->expects(self::never())->method('getPeriods');
+        $regulationOrder->addMeasure($measure);
+
+        $regulationOrderRecord = $this->createMock(RegulationOrderRecord::class);
+        $regulationOrderRecord
+            ->method('getRegulationOrder')
+            ->willReturn($regulationOrder);
+
+        $handler = new SaveRegulationGeneralInfoCommandHandler(
+            $this->idFactory,
+            $this->regulationOrderRepository,
+            $this->regulationOrderRecordRepository,
+            new \DateTimeImmutable('2022-01-09'),
+            $this->queryBus,
+            $this->commandBus,
+        );
+
+        foreach ([RegulationOrderCategoryEnum::PERMANENT_REGULATION, RegulationOrderCategoryEnum::TEMPORARY_REGULATION] as $category) {
+            $command = new SaveRegulationGeneralInfoCommand($regulationOrderRecord);
+            $command->identifier = 'FO2/2023';
+            $command->organization = $this->organization;
+            $command->category = $category->value;
+            $command->subject = RegulationSubjectEnum::ROAD_MAINTENANCE->value;
+            $command->title = 'Interdiction de circuler';
+
+            $handler($command);
+        }
+
+        $this->assertFalse($regulationOrder->isPermanent());
     }
 }

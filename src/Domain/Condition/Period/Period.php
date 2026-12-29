@@ -87,6 +87,11 @@ class Period
         $this->timeSlots->removeElement($timeSlot);
     }
 
+    public function removeEndDateTime(): void
+    {
+        $this->endDateTime = null;
+    }
+
     public function update(
         \DateTimeInterface $startDateTime,
         string $recurrenceType,

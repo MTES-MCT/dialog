@@ -8,6 +8,13 @@
     <template>{{ (generalInfo.category == 'permanentRegulation' ? 'regulation.permanent' : 'regulation.temporary')|trans ~ ' ' ~ generalInfo.identifier }}</template>
 </turbo-stream>
 
+{# Le statut dépend de la catégorie : un arrêté permanent n'a pas de fin, il ne peut donc pas être « passé » #}
+<turbo-stream action="update" target="block_status">
+    <template>
+        {% include 'regulation/_status_badge.html.twig' with { status: generalInfo.status, startDate: generalInfo.startDate, endDate: generalInfo.endDate, withHint: true } only %}
+    </template>
+</turbo-stream>
+
 {# La catégorie conditionne l'affichage des dates de fin dans les formulaires
    de mesure, et l'objet ZFE les choix qu'ils proposent : on re-rend les blocs
    concernés pour éviter un état périmé. #}
