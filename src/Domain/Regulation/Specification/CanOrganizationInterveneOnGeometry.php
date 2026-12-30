@@ -8,6 +8,10 @@ use App\Domain\User\Repository\OrganizationRepositoryInterface;
 
 class CanOrganizationInterveneOnGeometry
 {
+    // Marge accordée au-delà du périmètre de l'organisation : une voie en limite de territoire
+    // est souvent tracée de part et d'autre de la limite administrative.
+    public const TOLERANCE_IN_METERS = 100;
+
     public function __construct(
         private OrganizationRepositoryInterface $organizationRepository,
         private string $dialogOrgId,
@@ -25,6 +29,6 @@ class CanOrganizationInterveneOnGeometry
             return false;
         }
 
-        return $this->organizationRepository->canInterveneOnGeometry($uuid, $geometry);
+        return $this->organizationRepository->canInterveneOnGeometry($uuid, $geometry, self::TOLERANCE_IN_METERS);
     }
 }

@@ -11,6 +11,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class OrganizationAdministrativeBoundariesGeometry implements OrganizationAdministrativeBoundariesGeometryInterface
 {
+    // Simplification des contours formés de plusieurs communes (EPCI, département, région),
+    // en degrés : 0,0001° ≈ 11 m. Le contour reste ainsi très en deçà de la marge accordée
+    // au contrôle d'emprise (CanOrganizationInterveneOnGeometry::TOLERANCE_IN_METERS), tout
+    // en pesant environ 2,5 fois moins qu'un contour brut. Mettre 0 pour ne plus simplifier.
+    private const SIMPLIFICATION_TOLERANCE = 0.0001;
+
     public function __construct(
         private HttpClientInterface $geoApiClient,
         private Connection $defaultConnection,
@@ -88,10 +94,7 @@ class OrganizationAdministrativeBoundariesGeometry implements OrganizationAdmini
     {
         return match ($codeType) {
             OrganizationCodeTypeEnum::INSEE->value => 0, // Pas de simplification
-            OrganizationCodeTypeEnum::DEPARTMENT->value => 0.001, // Simplification moyenne (~110m)
-            OrganizationCodeTypeEnum::REGION->value => 0.003, // Simplification forte (~210m)
-            OrganizationCodeTypeEnum::EPCI->value => 0.002, // Simplification assez forte (~160m)
-            default => 0.001,
+            default => self::SIMPLIFICATION_TOLERANCE,
         };
     }
 

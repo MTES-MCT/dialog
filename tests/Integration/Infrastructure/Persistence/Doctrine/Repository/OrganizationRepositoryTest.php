@@ -26,6 +26,49 @@ final class OrganizationRepositoryTest extends AbstractWebTestCase
         $this->entityManager->getConnection()->executeStatement('TRUNCATE TABLE top_published_organization');
     }
 
+    public function testCanInterveneOnGeometryInsidePerimeter(): void
+    {
+        $geometry = '{"type":"LineString","coordinates":[[2.3314,48.9123],[2.3316,48.9123]]}';
+
+        $this->assertTrue($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 100));
+        $this->assertTrue($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 0));
+    }
+
+    public function testCanInterveneOnGeometryWithinToleranceOutsidePerimeter(): void
+    {
+        // Tronçon situé 50 m au nord du point le plus au nord de Saint-Ouen-sur-Seine.
+        $geometry = '{"type":"LineString","coordinates":[[2.333146,48.923656],[2.333346,48.923656]]}';
+
+        $this->assertTrue($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 100));
+        $this->assertFalse($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 0));
+    }
+
+    public function testCannotInterveneOnGeometryBeyondTolerance(): void
+    {
+        // Même tronçon, 500 m au nord de la commune.
+        $geometry = '{"type":"LineString","coordinates":[[2.333146,48.927706],[2.333346,48.927706]]}';
+
+        $this->assertFalse($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 100));
+    }
+
+    public function testCanInterveneOnGeometryCollectionWithinTolerance(): void
+    {
+        // Une zone est enregistrée sous forme de collection : un seul élément proche suffit.
+        $geometry = '{"type":"GeometryCollection","geometries":['
+            . '{"type":"LineString","coordinates":[[2.333146,48.927706],[2.333346,48.927706]]},'
+            . '{"type":"MultiLineString","coordinates":[[[2.333146,48.923656],[2.333346,48.923656]]]}'
+            . ']}';
+
+        $this->assertTrue($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::SAINT_OUEN_ID, $geometry, 100));
+    }
+
+    public function testCannotInterveneOnGeometryWhenOrganizationHasNoPerimeter(): void
+    {
+        $geometry = '{"type":"LineString","coordinates":[[2.3314,48.9123],[2.3316,48.9123]]}';
+
+        $this->assertFalse($this->organizationRepository->canInterveneOnGeometry(OrganizationFixture::DIALOG_ORG_ID, $geometry, 100));
+    }
+
     public function testFindInitialMapBboxForUserReturnsBboxOfFirstOrganization(): void
     {
         // department93User belongs to seineSaintDenisOrg (which has a geometry)

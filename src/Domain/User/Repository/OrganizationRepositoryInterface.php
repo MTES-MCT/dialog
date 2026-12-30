@@ -25,7 +25,11 @@ interface OrganizationRepositoryInterface
 
     public function flush(): void;
 
-    public function canInterveneOnGeometry(string $uuid, string $geometry): bool;
+    /**
+     * Indique si la géométrie touche le périmètre de l'organisation, ou s'en trouve à moins
+     * de $toleranceInMeters mètres.
+     */
+    public function canInterveneOnGeometry(string $uuid, string $geometry, int $toleranceInMeters): bool;
 
     public function findAllForStatistics(): array;
 

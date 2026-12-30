@@ -709,7 +709,7 @@ curl -X POST \
 ```
 
 Valeurs possibles de `reason` :
-- `organization_cannot_intervene_on_geometry` : la localisation est hors du territoire de l'organisation.
+- `organization_cannot_intervene_on_geometry` : la localisation est hors du territoire de l'organisation. Une localisation située à moins de 100 m de la limite du territoire est acceptée.
 - `geocoding_failed` : l'adresse n'est pas reconnue.
 - `lane_geocoding_failed` : la voie n'a pas pu être géolocalisée entre les points indiqués.
 - `intersection_not_found` : les deux rues indiquées ne se croisent pas.
