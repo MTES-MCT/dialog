@@ -101,19 +101,31 @@ Les contours administratifs bruts fournis par l'API Découpage administratif peu
 
 ### Solution retenue
 
-Nous avons mis en place une simplification différenciée selon le type d'entité administrative, en utilisant la fonction `ST_SimplifyPreserveTopology` de PostGIS :
+Les contours formés de plusieurs communes sont simplifiés avec la fonction `ST_SimplifyPreserveTopology` de PostGIS :
 
-| Type d'entité | Facteur de simplification | Impact approximatif |
-|---------------|---------------------------|---------------------|
+| Type d'entité | Tolérance de simplification | Écart maximal avec le contour réel |
+|---------------|-----------------------------|------------------------------------|
 | Commune (INSEE) | 0 (pas de simplification) | 0 |
-| Département | 0.001 | ~110m |
-| Région | 0.003 | ~210m |
-| EPCI | 0.002 | ~160m |
+| EPCI, département, région | 0.0001° | ~11 m |
 
 Cette approche permet de :
-- Conserver une précision élevée pour les communes
-- Réduire significativement le poids des géométries pour les grandes entités (comme les régions)
-- Maintenir un bon équilibre entre précision visuelle et performance
+- Conserver le contour des communes tel que le fournit l'API
+- Garder un contour fidèle à une dizaine de mètres près pour les grandes entités, pour un poids environ 2,5 fois inférieur à celui du contour brut
+
+### Révision de décembre 2026 (ticket #2157)
+
+Jusqu'en décembre 2026, la tolérance dépendait du type d'entité : 0.001° pour un département, 0.002° pour un EPCI, 0.003° pour une région. Mesuré sur des contours réels, le contour stocké s'écartait du contour réel de 110 m (département), 210 m (EPCI) et 320 m (région), et laissait hors périmètre une partie du territoire : 3 km² pour la Métropole Européenne de Lille, 8 km² pour le Nord, 15 km² pour le Finistère. Des emprises envoyées par API y étaient refusées à tort.
+
+Poids du contour (GeoJSON) selon la tolérance, mesuré en décembre 2026 :
+
+| Territoire | Ancienne tolérance | 0.0001° (retenue) | Sans simplification |
+|------------|--------------------|-------------------|---------------------|
+| Métropole Européenne de Lille | 3 Ko | 22 Ko | 57 Ko |
+| Département du Nord | 29 Ko | 124 Ko | 309 Ko |
+| Département du Finistère | 99 Ko | 533 Ko | 1,4 Mo |
+| Région Bretagne | 125 Ko | 1,1 Mo | 2,8 Mo |
+
+Le contour est chargé avec chaque entité `Organization` et transmis au formulaire de mesure (tracé du contour sur les cartes de saisie) : c'est ce poids, et non la taille de la base, qui a conduit à garder une simplification légère plutôt qu'à la supprimer. La carte des statistiques publiques, qui fusionne tous les contours, les allège à la volée (0.001°).
 
 ## Règles de validation d'une localisation d'un arrêté
 
@@ -123,5 +135,6 @@ Pour la validation d'une localisation d'un arrêté dans un périmètre géograp
 - Inclusion partielle sortante : Le linéaire commence dans le périmètre de l'organisation puis se termine à l'extérieur.
 - Inclusion partielle entrante : Le linéaire commence à l'extérieur du périmètre de l'organisation puis se termine à l'intérieur.
 - Traversée multiple : Le linéaire traverse plusieurs fois les limites du périmètre de l'organisation (entrée-sortie-entrée...).
+- Proximité : Le linéaire est entièrement hors du périmètre, mais à moins de 100 m de sa limite (marge décidée en point d'équipe, ticket #2157).
 
 Cette solution résout le problème de linéaires partagés entre plusieurs organisations tout en prenant en compte des scénarios plus complexes comme les traversées multiples. Elle permet d'associer de manière fiable les arrêtés aux organisations concernées en fonction de leur localisation géographique.

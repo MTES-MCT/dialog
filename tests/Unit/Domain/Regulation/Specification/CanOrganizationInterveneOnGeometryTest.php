@@ -32,7 +32,7 @@ final class CanOrganizationInterveneOnGeometryTest extends TestCase
         $this->organizationRepository
             ->expects(self::once())
             ->method('canInterveneOnGeometry')
-            ->with('62c8c28c-d87b-4cc3-a5c6-6b2c0bc46504', $linear)
+            ->with('62c8c28c-d87b-4cc3-a5c6-6b2c0bc46504', $linear, 100)
             ->willReturn(true);
 
         $specification = new CanOrganizationInterveneOnGeometry($this->organizationRepository, 'e0d93630-acf7-4722-81e8-ff7d5fa64b66');

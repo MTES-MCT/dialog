@@ -93,22 +93,34 @@ final class OrganizationRepository extends ServiceEntityRepository implements Or
         ;
     }
 
-    public function canInterveneOnGeometry(string $uuid, string $geometry): bool
+    public function canInterveneOnGeometry(string $uuid, string $geometry, int $toleranceInMeters): bool
     {
-        $result = $this->getEntityManager()->getConnection()->fetchAssociative(
-            'SELECT CASE
-                WHEN ST_IsEmpty(geometry) OR geometry IS NULL THEN false
-                ELSE ST_Intersects(ST_GeomFromGeoJSON(:geometry), geometry)
-            END as has_intersection
-            FROM organization
-            WHERE uuid = :uuid',
+        // La géométrie est testée morceau par morceau (ST_Dump) : PostGIS réutilise alors le
+        // périmètre préparé d'un morceau au suivant, et EXISTS s'arrête au premier morceau
+        // accepté. Testée d'un seul bloc, une « ville entière » demande plusieurs secondes
+        // face au périmètre d'un département.
+        // Un morceau situé hors du périmètre reste accepté si son tampon de $toleranceInMeters
+        // mètres (type geography : distance en mètres, pas en degrés) touche le périmètre.
+        $canIntervene = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT EXISTS (
+                SELECT 1
+                FROM ST_Dump(ST_GeomFromGeoJSON(:geometry)) AS part
+                WHERE ST_Intersects(part.geom, o.geometry)
+                OR ST_Intersects(ST_Buffer(part.geom::geography, :tolerance)::geometry, o.geometry)
+            )
+            FROM organization AS o
+            WHERE o.uuid = :uuid',
             [
                 'uuid' => $uuid,
                 'geometry' => $geometry,
+                'tolerance' => $toleranceInMeters,
+            ],
+            [
+                'tolerance' => ParameterType::INTEGER,
             ],
         );
 
-        return (bool) ($result['has_intersection'] ?? false);
+        return (bool) $canIntervene;
     }
 
     public function findAllForStatistics(): array
@@ -119,16 +131,28 @@ final class OrganizationRepository extends ServiceEntityRepository implements Or
             // 2. Pour chaque cluster, on fusionne les géométries avec ST_Union
             // 3. On construit un nom de cluster en concaténant les noms des organisations
             // 4. On renvoie un GeoJSON par cluster, avec uniquement ce nom agrégé
-            'WITH clustered AS (
+            // Au préalable, les contours formés de plusieurs communes (EPCI, département) sont
+            // allégés (0,001° ≈ 110 m) : la carte se lit à l'échelle du pays, et leur précision
+            // de stockage (≈ 10 m) alourdirait inutilement le calcul et la réponse.
+            'WITH simplified AS (
                 SELECT
-                    ST_ClusterDBSCAN(geometry, eps := 0.001, minpoints := 1) OVER () AS cluster_id,
-                    geometry,
-                    name
+                    name,
+                    CASE
+                        WHEN code_type = :inseeCodeType THEN geometry
+                        ELSE ST_SimplifyPreserveTopology(geometry, 0.001)
+                    END AS geometry
                 FROM organization
                 WHERE uuid <> :dialogOrgId
                 AND code_type <> :regionCodeType
                 AND geometry IS NOT NULL
                 AND NOT ST_IsEmpty(geometry)
+            ),
+            clustered AS (
+                SELECT
+                    ST_ClusterDBSCAN(geometry, eps := 0.001, minpoints := 1) OVER () AS cluster_id,
+                    geometry,
+                    name
+                FROM simplified
             )
             SELECT
                 cluster_id,
@@ -140,6 +164,7 @@ final class OrganizationRepository extends ServiceEntityRepository implements Or
             [
                 'dialogOrgId' => $this->dialogOrgId,
                 'regionCodeType' => OrganizationCodeTypeEnum::REGION->value,
+                'inseeCodeType' => OrganizationCodeTypeEnum::INSEE->value,
             ],
         );
     }
